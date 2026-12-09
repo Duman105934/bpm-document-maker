@@ -1,12 +1,13 @@
 /**
- * Общий SVG «весь флоу»: сверху экраны мобильного приложения, снизу BPMN-схема,
- * между ними — межслойные связи.
+ * Общий SVG «весь флоу»: сверху экраны мобильного приложения, снизу BPMN-схема
+ * (под ней — схемы свёрнутых подпроцессов), между ними — межслойные связи;
+ * в самом низу — описания элементов схемы, на схеме они отмечены номерами.
  *
  * Чистая функция от модели: на вход проект, граф схемы, SVG схемы (Document)
  * и картинки экранов как data URI. Свои id — с префиксом fmg-.
  */
 
-import type { BpmnGraph } from '../bpmn/graph';
+import type { Bounds, BpmnGraph } from '../bpmn/graph';
 import { displayHeight } from '../model/geometry';
 import { buildFlowOrder, sortHotspots } from '../model/flow';
 import type { Project, Screen } from '../model/types';
@@ -26,6 +27,26 @@ export interface OverviewInput {
   bpmnViewBox: ViewRect;
   /** screenId → data URI картинки */
   images: Map<string, string>;
+  /** схемы свёрнутых подпроцессов: их узлы нарисованы только там */
+  planes?: OverviewPlane[];
+  /** описания узлов (поля «Описание» и «Документация»); узлы без текста не попадают в список */
+  nodeDocs?: Map<string, OverviewNodeDoc>;
+}
+
+export interface OverviewPlane {
+  /** id свёрнутого подпроцесса */
+  id: string;
+  doc: Document;
+  viewBox: ViewRect;
+  /** координаты элементов на плоскости подпроцесса */
+  bounds: Map<string, Bounds>;
+}
+
+export interface OverviewNodeDoc {
+  /** вид или тип элемента: «API», «Развилка», «Подпроцесс»… */
+  title: string;
+  summary: string;
+  documentation: string;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -37,6 +58,16 @@ const SCREEN_LABEL = 36;
 const SCREEN_GAP = 90;
 const LANE_GAP = 140;
 const MARKER_R = 9;
+const PLANE_GAP = 60;
+const PLANE_TITLE = 30;
+const PLANE_PAD = 16;
+const DOC_COL_W = 520;
+const DOC_COL_GAP = 40;
+const DOC_LINE = 17;
+const DOC_SIZE = 12;
+/** средняя ширина символа Arial в долях кегля — для переноса строк описаний */
+const CHAR_W = 0.56;
+const DOC_BADGE = 18;
 
 const COLOR = {
   text: '#1f2328',
@@ -46,7 +77,9 @@ const COLOR = {
   hotspot: '#0969da',
   navigate: '#0969da',
   gateway: '#d1470b',
-  screenLink: '#1a7f37'
+  screenLink: '#1a7f37',
+  doc: '#8250df',
+  plane: '#8c959f'
 };
 
 const FONT = 'Arial, Helvetica, sans-serif';
@@ -97,24 +130,49 @@ export function buildOverviewSvg(input: OverviewInput): string {
   const bpmnY = bottomLaneY + LANE_TITLE + 10;
   const bpmnW = Math.max(vb.width, 1);
   const bpmnH = Math.max(vb.height, 1);
-  const bottomLaneH = LANE_TITLE + 10 + bpmnH + 30;
 
-  const width = Math.ceil(Math.max(topRowWidth, bpmnW) + 2 * PAD + 40);
-  const height = Math.ceil(bottomLaneY + bottomLaneH + PAD);
+  // схемы свёрнутых подпроцессов — блоками под основной схемой, рядами слева направо
+  const rowLimit = Math.max(topRowWidth, bpmnW, 1200);
+  const planes = placePlanes(input.planes ?? [], graph, bpmnX, bpmnY + bpmnH + PLANE_GAP, rowLimit);
+  const planesBottom = planes.length ? Math.max(...planes.map(p => p.y + p.h)) : bpmnY + bpmnH;
+  const planesRight = planes.length ? Math.max(...planes.map(p => p.x + p.w)) - bpmnX : 0;
+  const bottomLaneH = planesBottom - bottomLaneY + 30;
+
+  const width = Math.ceil(Math.max(topRowWidth, bpmnW, planesRight) + 2 * PAD + 40);
   const laneW = width - 2 * PAD;
 
-  const nodePoint = (id: string, side: 'top' | 'bottom' = 'top') => {
+  /** Прямоугольник узла в координатах документа: на основной схеме или в блоке подпроцесса. */
+  const nodeRect = (id: string): ViewRect | null => {
     const b = graph.nodes.get(id)?.bounds;
 
-    if (!b) {
-      return null;
+    if (b) {
+      return { x: bpmnX + (b.x - vb.x), y: bpmnY + (b.y - vb.y), width: b.width, height: b.height };
     }
 
-    return {
-      x: bpmnX + (b.x - vb.x) + b.width / 2,
-      y: bpmnY + (b.y - vb.y) + (side === 'top' ? 0 : b.height)
-    };
+    for (const plane of planes) {
+      const pb = plane.plane.bounds.get(id);
+
+      if (pb) {
+        return { x: plane.svgX + (pb.x - plane.plane.viewBox.x), y: plane.svgY + (pb.y - plane.plane.viewBox.y), width: pb.width, height: pb.height };
+      }
+    }
+
+    return null;
   };
+
+  const nodePoint = (id: string, side: 'top' | 'bottom' = 'top') => {
+    const r = nodeRect(id);
+
+    return r ? { x: r.x + r.width / 2, y: r.y + (side === 'top' ? 0 : r.height) } : null;
+  };
+
+  // описания элементов — отдельной дорожкой внизу
+  const docs = describeNodes(flow, graph, input.nodeDocs, nodeRect);
+  const docsLaneY = bottomLaneY + bottomLaneH + LANE_GAP / 2;
+  const docsLayout = layoutDocs(docs, PAD + 20, docsLaneY + LANE_TITLE + 16, laneW - 40);
+  const docsLaneH = docs.length ? LANE_TITLE + 16 + docsLayout.height + 24 : 0;
+
+  const height = Math.ceil((docs.length ? docsLaneY + docsLaneH : bottomLaneY + bottomLaneH) + PAD);
 
   const out: string[] = [];
 
@@ -143,6 +201,37 @@ export function buildOverviewSvg(input: OverviewInput): string {
   );
   out.push(serializeChildren(bpmnDoc));
   out.push('</svg>');
+
+  // подпроцессы: рамка с названием, своя схема, пунктир от свёрнутого подпроцесса к блоку
+  planes.forEach(p => {
+    out.push(`<g id="fmg-plane-${ escAttr(p.plane.id) }" class="fmg-plane">`);
+    out.push(
+      `<rect x="${ num(p.x) }" y="${ num(p.y) }" width="${ num(p.w) }" height="${ num(p.h) }" rx="6" ` +
+      `fill="#ffffff" stroke="${ COLOR.plane }" stroke-dasharray="6 4"/>`
+    );
+    out.push(text(p.x + PLANE_PAD, p.y + 21, `Подпроцесс «${ p.name }»`, { size: 13, weight: 'bold' }));
+    out.push(
+      `<svg x="${ num(p.svgX) }" y="${ num(p.svgY) }" width="${ num(p.plane.viewBox.width) }" height="${ num(p.plane.viewBox.height) }" ` +
+      `viewBox="${ p.plane.viewBox.x } ${ p.plane.viewBox.y } ${ p.plane.viewBox.width } ${ p.plane.viewBox.height }" overflow="visible">`
+    );
+    out.push(serializeChildren(p.plane.doc));
+    out.push('</svg>');
+
+    const from = nodeRect(p.plane.id);
+
+    if (from) {
+      const a = { x: from.x + from.width / 2, y: from.y + from.height };
+      const b = { x: p.x + PLANE_PAD + 60, y: p.y };
+      const midY = (a.y + b.y) / 2;
+
+      out.push(
+        `<path d="M ${ num(a.x) } ${ num(a.y) } C ${ num(a.x) } ${ num(midY) }, ${ num(b.x) } ${ num(midY) }, ${ num(b.x) } ${ num(b.y) }" ` +
+        `fill="none" stroke="${ COLOR.plane }" stroke-width="1.4" stroke-dasharray="4 4"/>`
+      );
+    }
+
+    out.push('</g>');
+  });
 
   // экраны
   const navigates: string[] = [];
@@ -291,10 +380,223 @@ export function buildOverviewSvg(input: OverviewInput): string {
   });
 
   out.push(`<g id="fmg-cross-links">${ links.join('') }</g>`);
-  out.push(legend(PAD + laneW - 360, bottomLaneY - LANE_GAP / 2 - 30));
+
+  // номера описаний на узлах и сами описания
+  if (docs.length) {
+    out.push(`<g id="fmg-doc-badges">${ docs.map(d => (d.rect ? docBadge(d.rect.x, d.rect.y + d.rect.height, d.no, d.name) : '')).join('') }</g>`);
+    out.push(lane('fmg-lane-docs', PAD, docsLaneY, laneW, docsLaneH, 'Описание элементов'));
+    out.push(`<g id="fmg-docs">${ docsLayout.svg }</g>`);
+  }
+
+  out.push(legend(PAD + laneW - (docs.length ? 490 : 360), bottomLaneY - LANE_GAP / 2 - 30, docs.length > 0));
   out.push('</svg>');
 
   return out.join('\n');
+}
+
+// подпроцессы ////////////////////
+
+interface PlacedPlane {
+  plane: OverviewPlane;
+  name: string;
+  /** рамка блока */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** где начинается схема плоскости */
+  svgX: number;
+  svgY: number;
+}
+
+function placePlanes(list: OverviewPlane[], graph: BpmnGraph, startX: number, startY: number, rowLimit: number): PlacedPlane[] {
+  const placed: PlacedPlane[] = [];
+  let x = startX;
+  let y = startY;
+  let rowH = 0;
+
+  list.forEach(plane => {
+    const w = Math.max(plane.viewBox.width, 200) + 2 * PLANE_PAD;
+    const h = PLANE_TITLE + Math.max(plane.viewBox.height, 1) + PLANE_PAD;
+
+    if (x > startX && x - startX + w > rowLimit) {
+      x = startX;
+      y += rowH + PLANE_GAP;
+      rowH = 0;
+    }
+
+    const node = graph.nodes.get(plane.id);
+
+    placed.push({ plane, name: node?.name || plane.id, x, y, w, h, svgX: x + PLANE_PAD, svgY: y + PLANE_TITLE });
+    x += w + PLANE_GAP;
+    rowH = Math.max(rowH, h);
+  });
+
+  return placed;
+}
+
+// описания элементов ////////////////////
+
+interface DocEntry {
+  no: number;
+  name: string;
+  title: string;
+  summary: string;
+  documentation: string;
+  rect: ViewRect | null;
+}
+
+/** Узлы с описанием — в порядке флоу, затем остальные (объекты данных, недостижимые). */
+function describeNodes(
+    flow: ReturnType<typeof buildFlowOrder>,
+    graph: BpmnGraph,
+    nodeDocs: Map<string, OverviewNodeDoc> | undefined,
+    nodeRect: (id: string) => ViewRect | null
+): DocEntry[] {
+  if (!nodeDocs?.size) {
+    return [];
+  }
+
+  const ids = [
+    ...flow.filter(item => item.type === 'node').map(item => item.id),
+    ...graph.nodes.keys()
+  ];
+  const seen = new Set<string>();
+  const entries: DocEntry[] = [];
+
+  ids.forEach(id => {
+    const doc = nodeDocs.get(id);
+
+    if (seen.has(id) || !doc || !(doc.summary.trim() || doc.documentation.trim())) {
+      return;
+    }
+
+    seen.add(id);
+    entries.push({
+      no: entries.length + 1,
+      name: graph.nodes.get(id)?.name || id,
+      title: doc.title,
+      summary: doc.summary.trim(),
+      documentation: doc.documentation.trim(),
+      rect: nodeRect(id)
+    });
+  });
+
+  return entries;
+}
+
+/** Описания колонками: колонка заполняется по порядку, пока не наберёт свою долю высоты. */
+function layoutDocs(entries: DocEntry[], x: number, y: number, width: number): { svg: string; height: number } {
+  if (!entries.length) {
+    return { svg: '', height: 0 };
+  }
+
+  const maxChars = Math.floor((DOC_COL_W - DOC_BADGE - 10) / (DOC_SIZE * CHAR_W));
+  const blocks = entries.map(entry => {
+    const summary = wrapText(entry.summary, maxChars);
+    const documentation = wrapText(entry.documentation, maxChars);
+    const gap = summary.length && documentation.length ? 6 : 0;
+
+    return { entry, summary, documentation, gap, height: 22 + (summary.length + documentation.length) * DOC_LINE + gap + 14 };
+  });
+
+  const columns = Math.max(1, Math.min(blocks.length, Math.floor((width + DOC_COL_GAP) / (DOC_COL_W + DOC_COL_GAP))));
+  const total = blocks.reduce((sum, block) => sum + block.height, 0);
+  const target = total / columns;
+  const out: string[] = [];
+  let column = 0;
+  let cy = 0;
+  let height = 0;
+
+  blocks.forEach(block => {
+    if (cy > 0 && cy + block.height > target * 1.08 && column < columns - 1) {
+      column++;
+      cy = 0;
+    }
+
+    const bx = x + column * (DOC_COL_W + DOC_COL_GAP);
+    const by = y + cy;
+    const tx = bx + DOC_BADGE + 10;
+    const { entry } = block;
+
+    out.push(`<g class="fmg-doc" id="fmg-doc-${ entry.no }">`);
+    out.push(docBadge(bx, by + 5, entry.no));
+    out.push(
+      `<text x="${ num(tx) }" y="${ num(by + 15) }" font-size="13" fill="${ COLOR.text }">` +
+      `<tspan font-weight="bold">${ esc(entry.name) }</tspan><tspan fill="${ COLOR.muted }"> · ${ esc(entry.title) }</tspan></text>`
+    );
+
+    let ly = by + 15 + DOC_LINE + 2;
+
+    if (block.summary.length) {
+      out.push(lines(tx, ly, block.summary, COLOR.text));
+      ly += block.summary.length * DOC_LINE + block.gap;
+    }
+
+    if (block.documentation.length) {
+      out.push(lines(tx, ly, block.documentation, COLOR.muted));
+    }
+
+    out.push('</g>');
+
+    cy += block.height;
+    height = Math.max(height, cy);
+  });
+
+  return { svg: out.join(''), height };
+}
+
+/** Перенос по словам; переводы строк из описания сохраняются, слишком длинные слова режутся. */
+export function wrapText(value: string, maxChars: number): string[] {
+  const result: string[] = [];
+
+  value.split(/\r?\n/).forEach(paragraph => {
+    let line = '';
+
+    paragraph.split(/\s+/).filter(Boolean).forEach(word => {
+      while (word.length > maxChars) {
+        if (line) {
+          result.push(line);
+          line = '';
+        }
+
+        result.push(word.slice(0, maxChars));
+        word = word.slice(maxChars);
+      }
+
+      if (!line) {
+        line = word;
+      } else if (line.length + 1 + word.length <= maxChars) {
+        line += ' ' + word;
+      } else {
+        result.push(line);
+        line = word;
+      }
+    });
+
+    if (line) {
+      result.push(line);
+    }
+  });
+
+  return result;
+}
+
+function lines(x: number, y: number, items: string[], fill: string): string {
+  return `<text x="${ num(x) }" y="${ num(y) }" font-size="${ DOC_SIZE }" fill="${ fill }">` +
+    items.map((item, i) => `<tspan x="${ num(x) }"${ i ? ` dy="${ DOC_LINE }"` : '' }>${ esc(item) }</tspan>`).join('') +
+    '</text>';
+}
+
+/** Номер описания: квадрат, чтобы не путать с круглыми номерами связей. */
+function docBadge(x: number, y: number, no: number, title?: string): string {
+  const half = DOC_BADGE / 2;
+
+  return `<g class="fmg-doc-badge">${ title ? `<title>${ esc(`Описание ${ no }: ${ title }`) }</title>` : '' }` +
+    `<rect x="${ num(x - (title ? half : 0)) }" y="${ num(y - (title ? half : 0)) }" width="${ DOC_BADGE }" height="${ DOC_BADGE }" rx="4" ` +
+    `fill="${ COLOR.doc }" stroke="#ffffff" stroke-width="1.5"/>` +
+    text(x + (title ? 0 : half), y + (title ? 4 : half + 4), String(no), { size: 11, weight: 'bold', fill: '#ffffff', anchor: 'middle' }) +
+    '</g>';
 }
 
 // фигуры ////////////////////
@@ -359,13 +661,18 @@ function crossLink(
     '</g>';
 }
 
-function legend(x: number, y: number): string {
+function legend(x: number, y: number, withDocs: boolean): string {
   const item = (dx: number, color: string, dashed: boolean, label: string) =>
     `<path d="M ${ x + dx } ${ y + 10 } h 28" stroke="${ color }" stroke-width="1.8"${ dashed ? ' stroke-dasharray="6 4"' : '' }/>` +
     text(x + dx + 34, y + 14, label, { size: 11, fill: COLOR.muted });
 
+  const doc = withDocs
+    ? `<rect x="${ x + 350 }" y="${ y + 3 }" width="14" height="14" rx="3" fill="${ COLOR.doc }"/>` +
+      text(x + 370, y + 14, 'описание элемента', { size: 11, fill: COLOR.muted })
+    : '';
+
   return `<g id="fmg-legend">${ item(0, COLOR.navigate, false, 'переход') }${ item(90, COLOR.gateway, true, 'вызов backend') }` +
-    `${ item(220, COLOR.screenLink, true, 'показ экрана') }</g>`;
+    `${ item(220, COLOR.screenLink, true, 'показ экрана') }${ doc }</g>`;
 }
 
 function arrowMarker(id: string, color: string): string {

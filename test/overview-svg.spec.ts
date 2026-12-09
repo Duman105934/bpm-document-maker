@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 
 import { emptyGraph } from '../src/bpmn/graph';
-import { buildOverviewSvg } from '../src/export/overview-svg';
+import { buildOverviewSvg, wrapText } from '../src/export/overview-svg';
 import { createApiCall, createProject } from '../src/model/project';
 import type { Project } from '../src/model/types';
 import { screen } from './fixtures';
@@ -145,4 +145,88 @@ describe('buildOverviewSvg', () => {
     expect(doc.querySelectorAll('[data-screen-id]')).toHaveLength(0);
     expect(doc.querySelectorAll('.fmg-cross-link')).toHaveLength(0);
   });
+
+  it('схема свёрнутого подпроцесса — отдельным блоком; связь вызова ведёт к узлу внутри', () => {
+    const data = input(sample());
+    const call = data.project.screens[0].hotspots[0].action as { type: 'gateway'; call: { bpmnElementId?: string } };
+
+    call.call.bpmnElementId = 'Inner';
+    data.graph.nodes.set('Sub', {
+      id: 'Sub', type: 'bpmn:SubProcess', name: 'Сервис', bounds: { x: 320, y: 70, width: 60, height: 60 },
+      outgoing: [], incoming: [], dataIn: [], dataOut: [], children: [ 'Inner' ], boundary: []
+    });
+    data.graph.nodes.set('Inner', {
+      id: 'Inner', type: 'bpmn:Task', name: 'Внутри', parent: 'Sub', bounds: null,
+      outgoing: [], incoming: [], dataIn: [], dataOut: [], children: [], boundary: []
+    });
+
+    const planeSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="5000 -3000 200 100">' +
+      '<g data-element-id="Inner"><rect width="100" height="80"/></g></svg>';
+    const doc = parse(buildOverviewSvg({
+      ...data,
+      planes: [ {
+        id: 'Sub',
+        doc: new DOMParser().parseFromString(planeSvg, 'image/svg+xml'),
+        viewBox: { x: 5000, y: -3000, width: 200, height: 100 },
+        bounds: new Map([ [ 'Inner', { x: 5050, y: -2990, width: 100, height: 80 } ] ])
+      } ]
+    }));
+
+    const plane = doc.getElementById('fmg-plane-Sub')!;
+
+    expect(plane.textContent).toContain('Подпроцесс «Сервис»');
+    expect(plane.querySelector('svg')!.getAttribute('viewBox')).toBe('5000 -3000 200 100');
+    expect(plane.querySelector('[data-element-id="Inner"]')).not.toBeNull();
+
+    // связь вызова заканчивается у верхней грани узла внутри блока
+    const svg = plane.querySelector('svg')!;
+    const innerTop = { x: Number(svg.getAttribute('x')) + 50 + 50, y: Number(svg.getAttribute('y')) + 10 };
+    const d = doc.querySelector('[id^="fmg-call-"] path')!.getAttribute('d')!;
+    const end = d.trim().split(/[\s,]+/).slice(-2).map(Number);
+
+    expect(end).toEqual([ innerTop.x, innerTop.y ]);
+  });
+
+  it('описания: номер на узле и текст в дорожке «Описание элементов»; узлы без текста пропускаются', () => {
+    const data = input(sample());
+
+    data.graph.nodes.set('Plain', {
+      id: 'Plain', type: 'bpmn:Task', name: 'Без описания', bounds: { x: 100, y: 50, width: 50, height: 50 },
+      outgoing: [], incoming: [], dataIn: [], dataOut: [], children: [], boundary: []
+    });
+
+    const doc = parse(buildOverviewSvg({
+      ...data,
+      nodeDocs: new Map([
+        [ 'Cmd_1', { title: 'Cmd', summary: 'Показывает экран <OTP>', documentation: 'Строка 1\nСтрока 2' } ],
+        [ 'Plain', { title: 'Task', summary: '  ', documentation: '' } ]
+      ])
+    }));
+
+    expect(doc.getElementById('fmg-lane-docs')!.textContent).toContain('Описание элементов');
+    expect(doc.querySelectorAll('.fmg-doc')).toHaveLength(1);
+
+    const entry = doc.getElementById('fmg-doc-1')!;
+
+    expect(entry.textContent).toContain('Показать');
+    expect(entry.textContent).toContain('Показывает экран <OTP>');
+    expect([ ...entry.querySelectorAll('tspan') ].map(t => t.textContent)).toContain('Строка 2');
+    expect(doc.querySelectorAll('#fmg-doc-badges .fmg-doc-badge')).toHaveLength(1);
+  });
+
+  it('без описаний дорожки описаний нет', () => {
+    const doc = parse(buildOverviewSvg(input(sample())));
+
+    expect(doc.getElementById('fmg-lane-docs')).toBeNull();
+  });
 });
+
+describe('wrapText', () => {
+
+  it('переносит по словам, сохраняет абзацы и режет длинные слова', () => {
+    expect(wrapText('раз два три четыре', 9)).toEqual([ 'раз два', 'три', 'четыре' ]);
+    expect(wrapText('a\n\nb', 10)).toEqual([ 'a', 'b' ]);
+    expect(wrapText('abcdefghij', 4)).toEqual([ 'abcd', 'efgh', 'ij' ]);
+  });
+});
+

@@ -5,6 +5,7 @@
 
 import { bpmnBridge, emptyXml } from '../bpmn/bpmnBridge';
 import { collectPlaneBounds, type Bounds } from '../bpmn/graph';
+import type { OverviewNodeDoc, OverviewPlane, ViewRect } from '../export/overview-svg';
 import { packFmg, unpackFmg } from '../io/fmg';
 import {
   BPMN_TYPES,
@@ -379,12 +380,39 @@ export const exportActions = {
         throw new Error('проект не открыт');
       }
 
-      const [ { exportSvgDocument }, { buildOverviewSvg }, { rasterizeAsset } ] = await Promise.all([
+      const [ { exportSvgDocument, exportPlaneSvgDocuments }, { buildOverviewSvg }, { rasterizeAsset }, { collectElementDoc } ] = await Promise.all([
         import('../export/svg-export.js'),
         import('../export/overview-svg'),
-        import('../export/raster')
+        import('../export/raster'),
+        import('../modeler/sm/element-doc.js')
       ]);
-      const { doc, viewBox } = await exportSvgDocument(requireModeler());
+      const modeler = requireModeler();
+      const graph = bpmnBridge.getGraph();
+      const { doc, viewBox } = await exportSvgDocument(modeler);
+      const planeBounds = collectPlaneBounds(modeler.getDefinitions());
+      const planes: OverviewPlane[] = [];
+
+      (await exportPlaneSvgDocuments(modeler)).forEach(({ doc: planeDoc, viewBox: planeViewBox }: { doc: Document; viewBox: ViewRect }, id: string) => {
+        const bounds = planeBounds.get(id);
+
+        if (bounds) {
+          planes.push({ id, doc: planeDoc, viewBox: planeViewBox, bounds });
+        }
+      });
+
+      // описания узлов: поля «Описание» (sm:summary) и «Документация»
+      const elementRegistry = modeler.get('elementRegistry');
+      const nodeDocs = new Map<string, OverviewNodeDoc>();
+
+      graph.nodes.forEach((_node, id) => {
+        const element = elementRegistry.get(id);
+
+        if (element) {
+          const { title, summary, documentation } = collectElementDoc(element);
+
+          nodeDocs.set(id, { title, summary, documentation });
+        }
+      });
       const images = new Map<string, string>();
 
       // экран показывается шириной displayWidth — растр вдвое больше хватает и для приближения
@@ -397,7 +425,7 @@ export const exportActions = {
         }
       }));
 
-      const svg = buildOverviewSvg({ project, graph: bpmnBridge.getGraph(), bpmnDoc: doc, bpmnViewBox: viewBox, images });
+      const svg = buildOverviewSvg({ project, graph, bpmnDoc: doc, bpmnViewBox: viewBox, images, planes, nodeDocs });
 
       downloadBlob(new Blob([ svg ], { type: 'image/svg+xml;charset=utf-8' }), `${ exportBaseName() }-flow.svg`);
     });
@@ -423,7 +451,7 @@ export const exportActions = {
       const planeBounds = collectPlaneBounds(modeler.getDefinitions());
       const planes = new Map<string, { doc: Document; bounds: Map<string, Bounds> }>();
 
-      planeDocs.forEach((planeDoc: Document, id: string) => {
+      planeDocs.forEach(({ doc: planeDoc }: { doc: Document }, id: string) => {
         const bounds = planeBounds.get(id);
 
         if (bounds) {
