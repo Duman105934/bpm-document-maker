@@ -190,6 +190,65 @@ function collectBounds(definitions: Moddle): Map<string, Bounds> {
   return result;
 }
 
+/**
+ * Координаты плоскостей свёрнутых подпроцессов: id подпроцесса → (id элемента → bounds).
+ * Узлы такого подпроцесса нарисованы только на его плоскости — в корневых bounds их нет.
+ */
+export function collectPlaneBounds(definitions: Moddle | null | undefined): Map<string, Map<string, Bounds>> {
+  const result = new Map<string, Map<string, Bounds>>();
+
+  ((definitions?.get('diagrams') || []) as Moddle[]).forEach(diagram => {
+    const plane = diagram.get('plane');
+    const owner = plane?.get('bpmnElement');
+
+    if (!isType(owner, 'bpmn:SubProcess') || result.has(owner.id)) {
+      return;
+    }
+
+    const bounds = new Map<string, Bounds>();
+
+    (plane.get('planeElement') || []).forEach((di: Moddle) => {
+      const element = di.get('bpmnElement');
+      const b = di.get('bounds');
+
+      if (element?.id && b && !bounds.has(element.id)) {
+        bounds.set(element.id, { x: b.x, y: b.y, width: b.width, height: b.height });
+      }
+    });
+
+    result.set(owner.id, bounds);
+  });
+
+  return result;
+}
+
+/**
+ * Свёрнутый подпроцесс, на плоскости которого нарисован узел: ближайший предок со своей плоскостью.
+ * undefined — узел на корневой плоскости.
+ */
+export function planeOf(graph: BpmnGraph, nodeId: string, planes: { has(id: string): boolean }): string | undefined {
+  let parent = graph.nodes.get(nodeId)?.parent;
+
+  while (parent) {
+    if (planes.has(parent)) {
+      return parent;
+    }
+
+    parent = graph.nodes.get(parent)?.parent;
+  }
+
+  return undefined;
+}
+
+/** Граф с координатами другой плоскости: узлы, которых на ней нет, — без bounds. */
+export function withBounds(graph: BpmnGraph, bounds: Map<string, Bounds>): BpmnGraph {
+  const nodes = new Map<string, BpmnGraphNode>();
+
+  graph.nodes.forEach((node, id) => nodes.set(id, { ...node, bounds: bounds.get(id) ?? null }));
+
+  return { nodes, flows: graph.flows };
+}
+
 function isType(element: Moddle, type: string): boolean {
   return !!element && typeof element.$instanceOf === 'function' && element.$instanceOf(type);
 }

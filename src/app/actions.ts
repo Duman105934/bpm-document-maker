@@ -4,6 +4,7 @@
  */
 
 import { bpmnBridge, emptyXml } from '../bpmn/bpmnBridge';
+import { collectPlaneBounds, type Bounds } from '../bpmn/graph';
 import { packFmg, unpackFmg } from '../io/fmg';
 import {
   BPMN_TYPES,
@@ -411,13 +412,24 @@ export const exportActions = {
       }
 
       const modeler = requireModeler();
-      const [ { exportSvgDocument }, { exportFlowPdf }, { PDF_FONT }, { collectElementDoc } ] = await Promise.all([
+      const [ { exportSvgDocument, exportPlaneSvgDocuments }, { exportFlowPdf }, { PDF_FONT }, { collectElementDoc } ] = await Promise.all([
         import('../export/svg-export.js'),
         import('../export/pdf/render'),
         import('../export/pdf/fonts'),
         import('../modeler/sm/element-doc.js')
       ]);
       const { doc } = await exportSvgDocument(modeler, { fontFamily: PDF_FONT, anchors: false });
+      const planeDocs = await exportPlaneSvgDocuments(modeler, { fontFamily: PDF_FONT, anchors: false });
+      const planeBounds = collectPlaneBounds(modeler.getDefinitions());
+      const planes = new Map<string, { doc: Document; bounds: Map<string, Bounds> }>();
+
+      planeDocs.forEach((planeDoc: Document, id: string) => {
+        const bounds = planeBounds.get(id);
+
+        if (bounds) {
+          planes.set(id, { doc: planeDoc, bounds });
+        }
+      });
       const elementRegistry = modeler.get('elementRegistry');
       const screenLookup = {
         getScreen: (id: string) => project.screens.find(screen => screen.id === id) ?? null
@@ -427,6 +439,7 @@ export const exportActions = {
         project,
         graph: bpmnBridge.getGraph(),
         bpmnDoc: doc,
+        planes,
         getNodeDoc: id => {
           const element = elementRegistry.get(id);
 

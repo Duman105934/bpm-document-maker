@@ -3,7 +3,7 @@ import { BpmnModdle } from 'bpmn-moddle';
 
 import smDescriptor from '../src/modeler/sm/moddle/sm.json';
 import EXAMPLE from '../src/resources/example.bpmn?raw';
-import { buildBpmnGraph, describeNode } from '../src/bpmn/graph';
+import { buildBpmnGraph, collectPlaneBounds, describeNode, planeOf, withBounds } from '../src/bpmn/graph';
 
 
 async function load(xml: string) {
@@ -83,5 +83,27 @@ describe('buildBpmnGraph — подпроцесс и граничные собы
     expect(graph.nodes.get('Sub')!.children).toEqual([ 'SubStart', 'B' ]);
     expect(graph.nodes.get('B')!.parent).toBe('Sub');
     expect(graph.nodes.get('A')!.boundary).toEqual([ 'Err' ]);
+  });
+});
+
+describe('плоскости свёрнутых подпроцессов', () => {
+
+  it('координаты узлов подпроцесса берутся с его плоскости', async () => {
+    const { SUBPROCESS_XML } = await import('./fixtures');
+    const { rootElement } = await new BpmnModdle({ sm: smDescriptor }).fromXML(SUBPROCESS_XML);
+    const graph = buildBpmnGraph(rootElement);
+    const planes = collectPlaneBounds(rootElement);
+
+    expect([ ...planes.keys() ]).toEqual([ 'Sub' ]);
+    expect(graph.nodes.get('B')!.bounds).toBeNull();
+    expect(planeOf(graph, 'B', planes)).toBe('Sub');
+    expect(planeOf(graph, 'A', planes)).toBeUndefined();
+
+    const planeGraph = withBounds(graph, planes.get('Sub')!);
+
+    expect(planeGraph.nodes.get('B')!.bounds).toEqual({ x: 5100, y: -3020, width: 100, height: 80 });
+    expect(planeGraph.nodes.get('A')!.bounds).toBeNull();
+    // исходный граф не меняется
+    expect(graph.nodes.get('A')!.bounds).not.toBeNull();
   });
 });

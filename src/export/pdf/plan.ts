@@ -39,7 +39,7 @@ export function sectionKey(kind: SectionKind, id: string): string {
 }
 
 /**
- * Страницу получают узлы с sm:kind (кроме json и db) и развилки.
+ * Страницу получают узлы с sm:kind (кроме json и db), развилки и подпроцессы.
  * JSON и DB — выноски у связанной задачи.
  */
 export function nodeHasPage(node: BpmnGraphNode): boolean {
@@ -51,7 +51,25 @@ export function nodeHasPage(node: BpmnGraphNode): boolean {
     return node.kind !== 'json' && node.kind !== 'db';
   }
 
-  return isGateway(node);
+  return isGateway(node) || isSubProcess(node);
+}
+
+/** Подпроцесс любого вида: обычный, транзакция, ad-hoc. */
+export function isSubProcess(node: BpmnGraphNode): boolean {
+  return /SubProcess$|^bpmn:Transaction$/.test(node.type);
+}
+
+/** Заголовок раздела узла: у развилок и подпроцессов без вида — по-русски. */
+function nodeTitle(node: BpmnGraphNode): string {
+  if (!node.kind && isGateway(node)) {
+    return `${ node.name || node.id } · Развилка`;
+  }
+
+  if (!node.kind && isSubProcess(node)) {
+    return `${ node.name || node.id } · Подпроцесс`;
+  }
+
+  return describeNode(node);
 }
 
 export function isGateway(node: BpmnGraphNode): boolean {
@@ -88,7 +106,7 @@ export function planDocument(project: Project, graph: BpmnGraph, flow: FlowItem[
         kind: 'node',
         id: node.id,
         number: sections.length + 1,
-        title: isGateway(node) && !node.kind ? `${ node.name || node.id } · Развилка` : describeNode(node),
+        title: nodeTitle(node),
         unreachable: item.unreachable
       });
     }

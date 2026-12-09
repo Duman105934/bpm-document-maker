@@ -244,11 +244,17 @@ export function enhanceSvg(svgString, infos, options = {}) {
  * корневые. На время снимка канва переключается на корень и возвращается обратно.
  */
 async function saveRootSvg(modeler) {
-  const canvas = modeler.get('canvas');
-  const current = canvas.getRootElement();
   const root = modeler.get('elementRegistry').find(element => {
     return !element.parent && (is(element, 'bpmn:Process') || is(element, 'bpmn:Collaboration'));
   });
+
+  return savePlaneSvg(modeler, root);
+}
+
+/** SVG плоскости root; канва на время снимка переключается на неё и возвращается обратно. */
+async function savePlaneSvg(modeler, root) {
+  const canvas = modeler.get('canvas');
+  const current = canvas.getRootElement();
 
   if (!root || root === current) {
     return modeler.saveSVG();
@@ -274,6 +280,28 @@ export async function exportSvgDocument(modeler, options = {}) {
   const infos = collectElementInfos(modeler.get('elementRegistry'));
 
   return enhanceSvgDocument(svg, infos, options);
+}
+
+/**
+ * Обработанные SVG плоскостей свёрнутых подпроцессов: id подпроцесса → Document.
+ * Их узлы нарисованы только там — в SVG корневой плоскости их нет.
+ */
+export async function exportPlaneSvgDocuments(modeler, options = {}) {
+  const canvas = modeler.get('canvas');
+  const infos = collectElementInfos(modeler.get('elementRegistry'));
+  const result = new Map();
+
+  for (const root of canvas.getRootElements()) {
+    const bo = getBusinessObject(root);
+
+    if (bo && is(bo, 'bpmn:SubProcess') && root.children?.length && !result.has(bo.id)) {
+      const { svg } = await savePlaneSvg(modeler, root);
+
+      result.set(bo.id, enhanceSvgDocument(svg, infos, options).doc);
+    }
+  }
+
+  return result;
 }
 
 /**

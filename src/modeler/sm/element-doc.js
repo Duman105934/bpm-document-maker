@@ -145,6 +145,10 @@ function typeTitle(bo) {
     return 'Конец';
   }
 
+  if (is(bo, 'bpmn:SubProcess')) {
+    return 'Подпроцесс';
+  }
+
   return String(bo.$type || '').replace('bpmn:', '');
 }
 

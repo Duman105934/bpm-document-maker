@@ -24,7 +24,7 @@ export async function rasterizeAsset(
     return null;
   }
 
-  const url = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(asset.mime === 'image/svg+xml' || blob.type === 'image/svg+xml' ? await canvasSafeSvg(blob) : blob);
 
   try {
     const img = await loadImage(url);
@@ -53,6 +53,29 @@ export async function rasterizeAsset(
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+/**
+ * SVG, который можно нарисовать на canvas и прочитать обратно.
+ *
+ * Figma кладёт в SVG <foreignObject> с HTML (размытие фона, backdrop-filter). Браузер рисует такой SVG,
+ * но после этого считает canvas «грязным» и не отдаёт пиксели (toDataURL — SecurityError) —
+ * экран пропадал из PDF и общего SVG. foreignObject убирается: теряется только эффект размытия.
+ */
+export async function canvasSafeSvg(blob: Blob): Promise<Blob> {
+  const text = await blob.text();
+
+  if (!text.includes('<foreignObject')) {
+    return blob;
+  }
+
+  return new Blob([ stripForeignObjects(text) ], { type: 'image/svg+xml' });
+}
+
+export function stripForeignObjects(svg: string): string {
+  return svg
+    .replace(/<foreignObject\b[^>]*\/>/g, '')
+    .replace(/<foreignObject\b[\s\S]*?<\/foreignObject>/g, '');
 }
 
 function loadImage(url: string): Promise<HTMLImageElement> {
