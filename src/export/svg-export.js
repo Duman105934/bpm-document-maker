@@ -283,7 +283,7 @@ export async function exportSvgDocument(modeler, options = {}) {
 }
 
 /**
- * Обработанные SVG плоскостей свёрнутых подпроцессов: id подпроцесса → Document.
+ * Обработанные SVG плоскостей свёрнутых подпроцессов: id подпроцесса → { doc, viewBox }.
  * Их узлы нарисованы только там — в SVG корневой плоскости их нет.
  */
 export async function exportPlaneSvgDocuments(modeler, options = {}) {
@@ -297,7 +297,9 @@ export async function exportPlaneSvgDocuments(modeler, options = {}) {
     if (bo && is(bo, 'bpmn:SubProcess') && root.children?.length && !result.has(bo.id)) {
       const { svg } = await savePlaneSvg(modeler, root);
 
-      result.set(bo.id, enhanceSvgDocument(svg, infos, options).doc);
+      const { doc, viewBox } = enhanceSvgDocument(svg, infos, options);
+
+      result.set(bo.id, { doc, viewBox });
     }
   }
 
