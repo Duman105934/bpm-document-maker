@@ -174,7 +174,7 @@ function shouldShow(element) {
 
 /**
  * HTML подсказки по описанию узла (см. element-doc.js).
- * В подсказке — только собственные JSON и колонки элемента, без связанных данных.
+ * В подсказке — только собственные JSON (и примеры запроса и ответа API) и колонки элемента, без связанных данных.
  */
 export function renderContent(element, bridge) {
   const doc = collectElementDoc(element, bridge);
@@ -259,16 +259,21 @@ export function renderContent(element, bridge) {
     parts.push('</tbody></table>');
   }
 
-  if (json) {
-    const pretty = json.error ? json.body : formatJson(json.body);
+  // примеры запроса и ответа API, затем собственный JSON элемента
+  [ ...doc.json.filter(item => item.role), ...(json ? [ json ] : []) ].forEach(item => {
+    const pretty = item.error ? item.body : formatJson(item.body);
     const text = pretty.length > MAX_JSON_LENGTH ? pretty.slice(0, MAX_JSON_LENGTH) + '\n…' : pretty;
+
+    if (item.role) {
+      parts.push(`<div class="sm-tooltip-json-title">${ esc(item.name) }</div>`);
+    }
 
     parts.push(`<pre class="sm-tooltip-json">${ esc(text) }</pre>`);
 
-    if (json.error) {
-      parts.push(`<div class="sm-tooltip-warning">JSON некорректен: ${ esc(json.error) }</div>`);
+    if (item.error) {
+      parts.push(`<div class="sm-tooltip-warning">JSON некорректен: ${ esc(item.error) }</div>`);
     }
-  }
+  });
 
   if (doc.links.length) {
     parts.push('<ul class="sm-tooltip-links">');

@@ -26,6 +26,7 @@
  * @property {FieldConfig[]} fields
  * @property {boolean} [parameters]  список входных/выходных параметров
  * @property {boolean} [json]        тело JSON
+ * @property {boolean} [exchange]    примеры JSON запроса и ответа (как у вызова с экрана)
  * @property {boolean} [columns]     колонки таблицы БД
  */
 
@@ -91,7 +92,8 @@ export const KINDS = {
       },
       { name: 'endpoint', label: 'Endpoint', hint: 'Например, /api/v1/otp/send' }
     ],
-    parameters: true
+    parameters: true,
+    exchange: true
   },
 
   mobile: {
