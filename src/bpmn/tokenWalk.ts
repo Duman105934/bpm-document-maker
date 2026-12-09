@@ -399,8 +399,10 @@ class TokenWalk {
 
     this.emit();
 
-    // шаг по схеме: токен едет по потоку (или прыгает внутрь подпроцесса, на граничное событие)
-    if (option.kind === 'flow' || option.kind === 'jump') {
+    let drop = option.kind === 'call';
+
+    // шаг по схеме: токен едет по потоку (или прыгает внутрь подпроцесса, на граничное событие, выходит из подпроцесса)
+    if (isSchemaStep(option)) {
       this.host.showCall(null);
       this.host.showSchema();
       await nextFrame();
@@ -421,19 +423,52 @@ class TokenWalk {
         return false;
       }
 
-      viewer.get('canvas').resized();
+      const canvas = viewer.get('canvas');
 
-      const rest = restPoint(target, flow?.waypoints);
-      const path: Point[] = [
-        ...(this.tokenPos ? [ this.tokenPos ] : []),
-        ...(flow?.waypoints || []).map((p: Point) => ({ x: p.x, y: p.y })),
-        rest
-      ];
+      canvas.resized();
 
-      // по возможности показать весь шаг целиком, чтобы токен не уходил за край
-      this.ensureVisible(union([ from, target, ...(flow?.waypoints?.length ? [ boundsOf(flow.waypoints) ] : []) ].filter(Boolean)), target);
+      const targetRoot = canvas.findRoot(target);
+      const otherPlane = targetRoot && targetRoot !== canvas.getRootElement();
 
-      await this.animate(path, run);
+      if (otherPlane && option.kind === 'jump') {
+        // вход в свёрнутый подпроцесс: узлы внутри — на своей плоскости со своими координатами.
+        // Токен «ныряет» в центр подпроцесса на текущей плоскости, затем падает на старт внутри
+        if (from && this.tokenPos) {
+          await this.animate([ this.tokenPos, centerOf(from) ], run);
+
+          if (run !== this.run) {
+            return false;
+          }
+        }
+
+        drop = true;
+      } else {
+        if (otherPlane) {
+          // выход из свёрнутого подпроцесса: на плоскость уровнем выше, токен выезжает из подпроцесса по потоку
+          canvas.setRootElement(targetRoot);
+          this.tokenPos = null;
+        }
+
+        const waypoints: Point[] = (flow?.waypoints || []).map((p: Point) => ({ x: p.x, y: p.y }));
+        const start = this.tokenPos ?? waypoints[0];
+        const path: Point[] = [
+          ...(start ? [ start ] : []),
+          ...waypoints,
+          restPoint(target, flow?.waypoints)
+        ];
+
+        if (start) {
+          this.placeToken(start);
+        }
+
+        // по возможности показать весь шаг целиком, чтобы токен не уходил за край;
+        // откуда шли — только если это та же плоскость
+        const source = from && canvas.findRoot(from) === targetRoot ? from : null;
+
+        this.ensureVisible(union([ source, target, ...(waypoints.length ? [ boundsOf(waypoints) ] : []) ].filter(Boolean)), target);
+
+        await this.animate(path, run);
+      }
 
       if (run !== this.run) {
         return false;
@@ -442,7 +477,7 @@ class TokenWalk {
 
     this.state = stepWalk(this.ctx(), state, option.key);
     this.animating = false;
-    await this.present(option.kind === 'call');
+    await this.present(drop);
 
     return run === this.run;
   }
@@ -677,7 +712,7 @@ class TokenWalk {
       // на развилке — подсветить ветки схемы, из которых нужно выбрать
       if (options.length > 1) {
         options.forEach(option => {
-          if (option.kind === 'flow' || option.kind === 'jump') {
+          if (isSchemaStep(option)) {
             next.set(option.flowId ?? option.targetId, WALK_OPTION_MARKER);
           }
         });
@@ -829,7 +864,16 @@ class TokenWalk {
   }
 }
 
+/** Шаг, при котором токен движется по схеме: по потоку, прыжком, выходом из подпроцесса. */
+function isSchemaStep(option: WalkOption): boolean {
+  return option.kind === 'flow' || option.kind === 'jump' || option.kind === 'exit';
+}
+
 // геометрия ////////////////////
+
+function centerOf(element: Rect): Point {
+  return { x: element.x + element.width / 2, y: element.y + element.height / 2 };
+}
 
 /** Где токен стоит на узле: у мелких фигур — в центре, иначе в точке входа потока или слева по центру. */
 function restPoint(element: Rect, waypoints?: Point[]): Point {
