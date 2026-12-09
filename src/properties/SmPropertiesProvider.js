@@ -19,6 +19,8 @@ import {
   getCompatibleKinds,
   getJsonBody,
   getJsonError,
+  getRequestJson,
+  getResponseJson,
   getKind,
   getKindConfig,
   getLinks,
@@ -39,7 +41,7 @@ const LOW_PRIORITY = 500;
 
 /**
  * Группы панели свойств для элементов state machine:
- * «State machine», «Параметры», «JSON», «Колонки таблицы», «Ссылки».
+ * «State machine», «Параметры», «Пример запроса и ответа», «JSON», «Колонки таблицы», «Ссылки».
  */
 export default class SmPropertiesProvider {
 
@@ -62,6 +64,7 @@ export default class SmPropertiesProvider {
         GeneralGroup(element),
         cfg && cfg.parameters && ParametersGroup(element, injector),
         cfg && cfg.json && JsonGroup(element),
+        cfg && cfg.exchange && ExchangeGroup(element),
         cfg && cfg.columns && ColumnsGroup(element, injector)
       ].filter(Boolean);
 
@@ -328,32 +331,78 @@ function JsonGroup(element) {
 }
 
 function JsonBodyEntry(props) {
-  const { element } = props;
+  return JsonTextEntry({
+    ...props,
+    id: 'sm-json-body',
+    type: 'sm:Json',
+    label: 'Тело JSON (пример или схема)',
+    empty: 'Вставьте пример запроса/ответа',
+    read: getJsonBody
+  });
+}
 
+// Пример запроса и ответа API ////////////////////
+
+function ExchangeGroup(element) {
+  return {
+    id: 'sm-exchange',
+    label: 'Пример запроса и ответа',
+    entries: [
+      { id: 'sm-request-json', component: RequestJsonEntry, isEdited: isTextAreaEntryEdited },
+      { id: 'sm-response-json', component: ResponseJsonEntry, isEdited: isTextAreaEntryEdited }
+    ],
+    component: Group
+  };
+}
+
+function RequestJsonEntry(props) {
+  return JsonTextEntry({
+    ...props,
+    id: 'sm-request-json',
+    type: 'sm:RequestJson',
+    label: 'JSON запроса',
+    empty: 'Пример тела запроса к API',
+    read: getRequestJson
+  });
+}
+
+function ResponseJsonEntry(props) {
+  return JsonTextEntry({
+    ...props,
+    id: 'sm-response-json',
+    type: 'sm:ResponseJson',
+    label: 'JSON ответа',
+    empty: 'Пример ответа API',
+    read: getResponseJson
+  });
+}
+
+/** Поле JSON в extensionElements (одно расширение type с телом body): пустое значение удаляет расширение. */
+function JsonTextEntry({ element, id, type, label, empty, read }) {
   const bpmnFactory = useService('bpmnFactory');
   const commandStack = useService('commandStack');
   const debounce = useService('debounceInput');
 
-  const body = getJsonBody(element);
+  const body = read(element);
   const error = getJsonError(body);
 
   const setValue = value => {
     if (!value || !value.trim()) {
-      removeSingleExtension({ element, commandStack, type: 'sm:Json' });
+      removeSingleExtension({ element, commandStack, type });
       return;
     }
 
-    setSingleExtension({ element, bpmnFactory, commandStack, type: 'sm:Json', properties: { body: value } });
+    setSingleExtension({ element, bpmnFactory, commandStack, type, properties: { body: value } });
   };
 
   return TextAreaEntry({
     element,
-    id: 'sm-json-body',
-    label: 'Тело JSON (пример или схема)',
+    id,
+    label,
     description: error
       ? `⚠ JSON некорректен: ${ error }`
-      : (body ? 'JSON корректен. В подсказке показывается отформатированным.' : 'Вставьте пример запроса/ответа'),
-    getValue: () => getJsonBody(element),
+      : (body ? 'JSON корректен. В подсказке показывается отформатированным.' : empty),
+    getValue: () => read(element),
     setValue,
     debounce,
     rows: 10,

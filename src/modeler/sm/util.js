@@ -136,6 +136,20 @@ export function getJsonBody(element) {
   return (json && json.get('body')) || '';
 }
 
+/** Пример JSON запроса элемента API (sm:RequestJson) или ''. */
+export function getRequestJson(element) {
+  const json = getExtension(element, 'sm:RequestJson');
+
+  return (json && json.get('body')) || '';
+}
+
+/** Пример JSON ответа элемента API (sm:ResponseJson) или ''. */
+export function getResponseJson(element) {
+  const json = getExtension(element, 'sm:ResponseJson');
+
+  return (json && json.get('body')) || '';
+}
+
 /**
  * Проверка JSON.
  *

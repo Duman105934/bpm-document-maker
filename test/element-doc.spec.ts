@@ -37,6 +37,40 @@ describe('collectElementDoc', () => {
     expect(doc.screen).toBeUndefined();
   });
 
+  it('пример запроса и ответа API — отдельные записи с ролью; JSON элемента не путается с ними', async () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:sm="http://bpm-document-maker/schema/bpmn/sm" id="D" targetNamespace="x">
+  <bpmn:process id="P">
+    <bpmn:task id="Api" name="Отправить" sm:kind="api">
+      <bpmn:extensionElements>
+        <sm:RequestJson>{"phone":"+7"}</sm:RequestJson>
+        <sm:ResponseJson>{"ok":</sm:ResponseJson>
+      </bpmn:extensionElements>
+    </bpmn:task>
+  </bpmn:process>
+</bpmn:definitions>`;
+    const moddle = new BpmnModdle({ sm: smDescriptor });
+    const { rootElement, warnings } = await moddle.fromXML(xml);
+
+    expect(warnings).toEqual([]);
+
+    const api = rootElement.rootElements[0].flowElements[0];
+    const doc = collectElementDoc(api);
+
+    expect(doc.json.map(j => [ j.id, j.role, j.name, j.body ])).toEqual([
+      [ 'Api:request', 'request', 'Запрос', '{"phone":"+7"}' ],
+      [ 'Api:response', 'response', 'Ответ', '{"ok":' ]
+    ]);
+    expect(doc.json[0].error).toBeNull();
+    expect(doc.json[1].error).toBeTruthy();
+    expect(hasDocContent(doc)).toBe(true);
+
+    // туда и обратно через XML
+    const { xml: saved } = await moddle.toXML(rootElement);
+
+    expect(saved).toContain('<sm:RequestJson>{"phone":"+7"}</sm:RequestJson>');
+  });
+
   it('describes own JSON with direction label', async () => {
     const doc = collectElementDoc((await elements()).get('Json_Req'));
 

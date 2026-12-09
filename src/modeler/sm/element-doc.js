@@ -10,6 +10,8 @@ import {
   getKind,
   getKindConfig,
   getParameters,
+  getRequestJson,
+  getResponseJson,
   getSafeLinks,
   getScreenId,
   getSummary
@@ -25,7 +27,8 @@ import {
  * @property {string} documentation
  * @property {Array<{ key: string, label: string, value: string }>} fields
  * @property {Array<{ name: string, direction: 'in'|'out', type: string, required: boolean, description: string }>} parameters
- * @property {Array<{ id: string, name: string, direction: string, body: string, error: string|null }>} json
+ * @property {Array<{ id: string, name: string, direction: string, body: string, error: string|null, role?: 'request'|'response' }>} json
+ *           примеры запроса и ответа элемента API (role, id = <id>:request / <id>:response),
  *           собственный JSON элемента (id = id элемента) и JSON связанных объектов данных
  * @property {Array<{ id: string, table: string, name: string, columns: Array<{ name, type, primaryKey, nullable, description }> }>} columns
  *           колонки собственной таблицы и связанных DB table
@@ -65,6 +68,7 @@ export function collectElementDoc(element, bridge) {
   const json = [];
   const columns = [];
 
+  addExchange(bo, json);
   addData(bo, json, columns);
   getAssociatedData(bo).forEach(data => addData(data, json, columns));
 
@@ -98,6 +102,18 @@ export function collectElementDoc(element, bridge) {
 /** Есть ли что показать в подсказке. */
 export function hasDocContent(doc) {
   return !!(doc.kind || doc.summary || doc.documentation || doc.links.length || doc.fields.length || doc.screen);
+}
+
+/** Примеры запроса и ответа API — как у вызова с экрана мобильного приложения. */
+function addExchange(bo, json) {
+  [
+    [ 'request', 'Запрос', getRequestJson(bo) ],
+    [ 'response', 'Ответ', getResponseJson(bo) ]
+  ].forEach(([ role, name, body ]) => {
+    if (body.trim()) {
+      json.push({ id: `${ bo.id }:${ role }`, name, direction: '', body, error: getJsonError(body), role });
+    }
+  });
 }
 
 function addData(bo, json, columns) {

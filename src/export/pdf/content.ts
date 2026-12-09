@@ -42,7 +42,7 @@ export interface NodeDoc {
   documentation: string;
   fields: Array<{ key: string; label: string; value: string }>;
   parameters: Array<{ name: string; direction: 'in' | 'out'; type: string; required: boolean; description: string }>;
-  json: Array<{ id: string; name: string; direction: string; body: string; error: string | null }>;
+  json: Array<{ id: string; name: string; direction: string; body: string; error: string | null; role?: 'request' | 'response' }>;
   columns: Array<{ id: string; table: string; name: string; columns: Array<{ name: string; type: string; primaryKey: boolean; nullable: boolean; description: string }> }>;
   links: Array<{ title: string; href: string }>;
   screen?: { id: string; name?: string; code?: string; missing: boolean };
@@ -251,7 +251,9 @@ export function nodeCallouts(
       id: `${ node.id }:json:${ json.id }`,
       anchor: anchorOf(json.id) ?? anchor,
       side: 'right',
-      title: `JSON${ json.name ? `: ${ json.name }` : '' }${ json.direction ? ` (${ json.direction })` : '' }`,
+      title: json.role
+        ? `${ json.name } (JSON)`
+        : `JSON${ json.name ? `: ${ json.name }` : '' }${ json.direction ? ` (${ json.direction })` : '' }`,
       blocks
     });
   });

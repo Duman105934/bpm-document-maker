@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
+import { formatJson } from '../modeler/sm/util.js';
 import { useUiStore } from '../store/uiStore';
 import Icon from '../app/Icon';
 import { tokenWalk } from './tokenWalk';
@@ -15,7 +16,7 @@ export interface ElementDoc {
   documentation: string;
   fields: Array<{ key: string; label: string; value: string }>;
   parameters: Array<{ name: string; direction: 'in' | 'out'; type: string; required: boolean; description: string }>;
-  json: Array<{ id: string; name: string; direction: string; body: string; error: string | null }>;
+  json: Array<{ id: string; name: string; direction: string; body: string; error: string | null; role?: 'request' | 'response' }>;
   columns: Array<{
     id: string;
     table: string;
@@ -108,9 +109,9 @@ export default function ElementInfo({ doc, onClose }: { doc: ElementDoc; onClose
 
       { doc.json.map(item => (
         <section key={ `json-${ item.id }` }>
-          <h3>JSON{ item.id !== doc.id && item.name ? `: ${ item.name }` : '' }</h3>
+          <h3>{ item.role ? item.name : `JSON${ item.id !== doc.id && item.name ? `: ${ item.name }` : '' }` }</h3>
           { item.error && <p className="element-info__warning">{ item.error }</p> }
-          <pre className="element-info__json">{ item.body }</pre>
+          <pre className="element-info__json">{ item.error ? item.body : formatJson(item.body) }</pre>
         </section>
       )) }
 
