@@ -6,7 +6,7 @@
 import type { BpmnGraph, BpmnGraphNode } from '../../bpmn/graph';
 import { sortHotspots } from '../../model/flow';
 import type { ApiCall, Project, Screen } from '../../model/types';
-import { isGateway, sectionKey, type DocumentPlan } from './plan';
+import { isGateway, isSubProcess, sectionKey, type DocumentPlan } from './plan';
 
 export type TextStyle = 'text' | 'muted' | 'label';
 
@@ -178,6 +178,20 @@ export function nodeCallouts(
     main.push(doc.screen.missing
       ? { kind: 'text', text: `-> экран удалён (${ doc.screen.id })`, style: 'muted' }
       : { kind: 'link', text: `-> экран «${ doc.screen.name || doc.screen.id }»`, target: plan.keys.has(key) ? key : undefined });
+  }
+
+  // подпроцесс — ссылки на узлы внутри, у которых есть страница
+  if (isSubProcess(node)) {
+    const inner = node.children.filter(id => plan.keys.has(sectionKey('node', id)));
+
+    if (inner.length) {
+      main.push({ kind: 'text', text: 'Внутри подпроцесса:' });
+      inner.forEach(id => {
+        const child = graph.nodes.get(id)!;
+
+        main.push({ kind: 'link', text: `-> «${ child.name || child.id }»`, target: sectionKey('node', id) });
+      });
+    }
   }
 
   if (isGateway(node)) {

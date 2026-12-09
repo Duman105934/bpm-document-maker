@@ -47,6 +47,16 @@ describe('pdf/plan', () => {
     expect(keys.indexOf('screen:lost')).toBeGreaterThan(keys.indexOf('node:Gw_OtpValid'));
   });
 
+  it('подпроцесс получает страницу; задачи без вида внутри — нет', async () => {
+    const { SUBPROCESS_XML } = await import('./fixtures');
+    const { rootElement } = await new BpmnModdle({ sm: smDescriptor }).fromXML(SUBPROCESS_XML);
+    const graph = buildBpmnGraph(rootElement);
+    const project = createProject({ name: 'P' });
+    const plan = planDocument(project, graph, buildFlowOrder(project, graph));
+
+    expect(plan.sections.map(section => section.title)).toEqual([ 'Sub · Подпроцесс' ]);
+  });
+
   it('номера страниц учитывают обложку, оглавление и продолжения', async () => {
     const { plan } = await setup();
     const counts = plan.sections.map((_, i) => (i === 1 ? 3 : 1));

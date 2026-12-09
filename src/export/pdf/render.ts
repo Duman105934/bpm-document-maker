@@ -6,7 +6,7 @@
  * затем отрисовка. Текст — jsPDF напрямую, фрагменты схемы — svg2pdf.
  */
 
-import type { BpmnGraph } from '../../bpmn/graph';
+import { planeOf, withBounds, type Bounds, type BpmnGraph } from '../../bpmn/graph';
 import { buildFlowOrder, sortHotspots } from '../../model/flow';
 import type { Asset, Project, Screen } from '../../model/types';
 import { anchorInCrop, computeCrop, pruneSvg, type CropRect } from '../bpmn-fragment';
@@ -36,6 +36,11 @@ export interface FlowPdfInput {
   graph: BpmnGraph;
   /** обработанный SVG схемы (шрифт PTSans, без <a>); null — схемы нет */
   bpmnDoc: Document | null;
+  /**
+   * Плоскости свёрнутых подпроцессов: id подпроцесса → SVG плоскости и координаты на ней.
+   * Узлы внутри такого подпроцесса рисуются фрагментом его плоскости.
+   */
+  planes?: Map<string, { doc: Document; bounds: Map<string, Bounds> }>;
   /** описание узла (collectElementDoc) или null */
   getNodeDoc(id: string): NodeDoc | null;
   getAsset(path: string): Blob | undefined;
@@ -82,6 +87,8 @@ interface SectionLayout {
   image?: RasterImage | null;
   crop?: CropRect | null;
   nodeId?: string;
+  /** схема фрагмента: корневая или плоскость подпроцесса, и граф с её координатами */
+  fragment?: { doc: Document; graph: BpmnGraph } | null;
 }
 
 export async function exportFlowPdf(input: FlowPdfInput): Promise<Blob> {
@@ -121,14 +128,15 @@ export async function exportFlowPdf(input: FlowPdfInput): Promise<Blob> {
       layouts.push({ section, screen, image, pages: layoutSection(callouts, aspect, measurer) });
     } else {
       const node = graph.nodes.get(section.id)!;
-      const crop = input.bpmnDoc
-        ? computeCrop(graph, node.id, centerAspect, { width: center.width / MIN_FRAGMENT_SCALE, height: center.height / MIN_FRAGMENT_SCALE })
+      const fragment = fragmentSource(input, node.id);
+      const crop = fragment
+        ? computeCrop(fragment.graph, node.id, centerAspect, { width: center.width / MIN_FRAGMENT_SCALE, height: center.height / MIN_FRAGMENT_SCALE })
         : null;
-      const anchorOf = (id: string) => (crop ? anchorInCrop(graph.nodes.get(id)?.bounds, crop) : null);
+      const anchorOf = (id: string) => (crop && fragment ? anchorInCrop(fragment.graph.nodes.get(id)?.bounds, crop) : null);
       const doc = input.getNodeDoc(node.id) ?? fallbackDoc(node.name, node.type);
       const callouts = nodeCallouts(node, doc, graph, plan, anchorOf);
 
-      layouts.push({ section, crop, nodeId: node.id, pages: layoutSection(callouts, crop ? centerAspect : null, measurer) });
+      layouts.push({ section, crop, nodeId: node.id, fragment, pages: layoutSection(callouts, crop ? centerAspect : null, measurer) });
     }
   }
 
@@ -155,7 +163,7 @@ export async function exportFlowPdf(input: FlowPdfInput): Promise<Blob> {
       if (layout.screen) {
         drawScreen(pdf, layout.screen, layout.image ?? null, page.image);
       } else {
-        await drawFragment(pdf, svg2pdf, input, layout, page.image);
+        await drawFragment(pdf, svg2pdf, layout, page.image);
       }
 
       page.boxes.forEach(box => drawBox(pdf, box, pages));
@@ -402,10 +410,27 @@ function drawScreen(pdf: Pdf, screen: Screen, image: RasterImage | null, rect: R
   });
 }
 
-async function drawFragment(pdf: Pdf, svg2pdf: any, input: FlowPdfInput, layout: SectionLayout, rect: Rect) {
-  const node = layout.nodeId ? input.graph.nodes.get(layout.nodeId) : undefined;
+/**
+ * Откуда брать фрагмент для узла: корневая схема или плоскость свёрнутого подпроцесса,
+ * в котором он лежит. null — схемы нет.
+ */
+function fragmentSource(input: FlowPdfInput, nodeId: string): { doc: Document; graph: BpmnGraph } | null {
+  const planes = input.planes;
+  const planeId = planes ? planeOf(input.graph, nodeId, planes) : undefined;
+  const plane = planeId ? planes!.get(planeId) : undefined;
 
-  if (!layout.crop || !input.bpmnDoc || !node?.bounds) {
+  if (plane) {
+    return { doc: plane.doc, graph: withBounds(input.graph, plane.bounds) };
+  }
+
+  return input.bpmnDoc ? { doc: input.bpmnDoc, graph: input.graph } : null;
+}
+
+async function drawFragment(pdf: Pdf, svg2pdf: any, layout: SectionLayout, rect: Rect) {
+  const source = layout.fragment;
+  const node = layout.nodeId ? source?.graph.nodes.get(layout.nodeId) : undefined;
+
+  if (!layout.crop || !source || !node?.bounds) {
     const area = columnRects(G).center;
 
     pdf.setTextColor(COLOR.muted);
@@ -417,7 +442,7 @@ async function drawFragment(pdf: Pdf, svg2pdf: any, input: FlowPdfInput, layout:
   }
 
   const crop = layout.crop;
-  const fragment = pruneSvg(input.bpmnDoc, input.graph, crop);
+  const fragment = pruneSvg(source.doc, source.graph, crop);
 
   // svg2pdf нужен элемент в DOM, чтобы вычислить стили
   const host = document.createElement('div');
@@ -567,7 +592,7 @@ function truncate(pdf: Pdf, text: string, width: number): string {
 
 function fallbackDoc(name: string, type: string): NodeDoc {
   return {
-    title: /Gateway$/.test(type) ? 'Развилка' : type.replace('bpmn:', ''),
+    title: /Gateway$/.test(type) ? 'Развилка' : /SubProcess$|^bpmn:Transaction$/.test(type) ? 'Подпроцесс' : type.replace('bpmn:', ''),
     name,
     summary: '',
     documentation: '',
