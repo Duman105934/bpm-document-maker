@@ -256,18 +256,38 @@
 
 .walk-bar__controls {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 8px;
+}
+
+/* «Назад» и «Шаг» не меняют места: подсказки и ветки — в соседней колонке */
+.walk-bar__controls .button--walk {
+  min-width: 96px;
+  justify-content: center;
+}
+
+.walk-bar__side {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.walk-bar__detail {
+  display: flex;
+  flex: 1;
+  align-items: center;
   min-width: 0;
 }
 
 .walk-bar__aside {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+  margin-left: auto;
 }
 
 .walk-bar__title {
@@ -339,7 +359,7 @@
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 6px;
 }
 
@@ -409,9 +429,12 @@
     row-gap: 8px;
   }
 
-  .walk-bar__controls {
+  .walk-bar--active {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .walk-bar--active .walk-bar__info {
     grid-column: 1 / -1;
-    grid-row: 2;
   }
 
   .walk-bar__next {

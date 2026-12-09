@@ -96,47 +96,49 @@ export default function WalkBar() {
           <Icon name="arrow-left" />
         </button>
 
-        { walk.options.length === 0 && <span className="walk-bar__end">Конец пути</span> }
-
-        { single && (
-          <button
-            type="button"
-            className="button button--walk"
-            disabled={ busy }
-            title={ `${ optionTitle(single) } (→)` }
-            onClick={ () => tokenWalk.step(single.key) }
-          >
-            Шаг
-            <Icon name="arrow-right" />
-          </button>
-        ) }
-
-        { single && <span className="walk-bar__next" title={ optionTitle(single) }>{ nextHint(single) }</span> }
-
-        { walk.options.length > 1 && (
-          <span className="walk-bar__branches">
-            <span className="walk-bar__hint">{ onScreen ? 'Выберите действие' : 'Выберите ветку' }</span>
-            { walk.options.map(option => (
-              <button
-                key={ option.key }
-                type="button"
-                className={ `walk-bar__branch walk-bar__branch--${ option.kind }` }
-                disabled={ busy }
-                title={ optionTitle(option) }
-                onClick={ () => tokenWalk.step(option.key) }
-              >
-                { option.label || option.target }
-              </button>
-            )) }
-          </span>
-        ) }
+        <button
+          type="button"
+          className="button button--walk"
+          disabled={ !single || busy }
+          title={ single ? `${ optionTitle(single) } (→)` : walk.options.length ? 'Выберите вариант справа' : 'Конец пути' }
+          aria-label="Шаг вперёд"
+          onClick={ () => single && tokenWalk.step(single.key) }
+        >
+          Шаг
+          <Icon name="arrow-right" />
+        </button>
       </div>
 
-      <div className="walk-bar__aside">
-        { (walk.options.length > 0 || walk.auto) && (
+      <div className="walk-bar__side">
+        <div className="walk-bar__detail">
+          { walk.options.length === 0 && <span className="walk-bar__end">Конец пути</span> }
+
+          { single && <span className="walk-bar__next" title={ optionTitle(single) }>{ nextHint(single) }</span> }
+
+          { walk.options.length > 1 && (
+            <span className="walk-bar__branches">
+              <span className="walk-bar__hint">{ onScreen ? 'Выберите действие' : 'Выберите ветку' }</span>
+              { walk.options.map(option => (
+                <button
+                  key={ option.key }
+                  type="button"
+                  className={ `walk-bar__branch walk-bar__branch--${ option.kind }` }
+                  disabled={ busy }
+                  title={ optionTitle(option) }
+                  onClick={ () => tokenWalk.step(option.key) }
+                >
+                  { option.label || option.target }
+                </button>
+              )) }
+            </span>
+          ) }
+        </div>
+
+        <div className="walk-bar__aside">
           <button
             type="button"
             className={ `button walk-bar__auto ${ walk.auto ? 'walk-bar__auto--on' : '' }` }
+            disabled={ !walk.options.length && !walk.auto }
             aria-pressed={ walk.auto }
             title="Идти самому: с экрана на схему и обратно. На развилке ждёт выбора и продолжает"
             onClick={ () => tokenWalk.toggleAuto() }
@@ -144,17 +146,17 @@ export default function WalkBar() {
             <Icon name={ walk.auto ? 'pause' : 'forward' } />
             { walk.auto ? 'Пауза' : 'Авто' }
           </button>
-        ) }
 
-        <button
-          type="button"
-          className="button button--icon"
-          title="Начать сначала"
-          aria-label="Начать сначала"
-          onClick={ () => tokenWalk.restart() }
-        >
-          <Icon name="restart" />
-        </button>
+          <button
+            type="button"
+            className="button button--icon"
+            title="Начать сначала"
+            aria-label="Начать сначала"
+            onClick={ () => tokenWalk.restart() }
+          >
+            <Icon name="restart" />
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -179,6 +181,8 @@ function optionTitle(option: WalkOption): string {
     return `${ option.label }: вызов backend → ${ option.target }`;
   case 'navigate':
     return `${ option.label }: переход → ${ option.target }`;
+  case 'exit':
+    return `Выход из подпроцесса → ${ option.target }`;
   default:
     return `Следующий узел: ${ option.target }`;
   }

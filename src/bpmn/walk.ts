@@ -41,6 +41,8 @@ export type WalkOptionKind =
   | 'flow'
   /** без потока: внутрь подпроцесса или на граничное событие */
   | 'jump'
+  /** из конца подпроцесса — по исходящему потоку самого подпроцесса */
+  | 'exit'
   /** узел показывает экран */
   | 'screen'
   /** вызов backend с экрана: зона или вызов при открытии */
@@ -149,6 +151,43 @@ export function nodeOptions(graph: BpmnGraph, nodeId: string | null): WalkOption
   });
 
   node.boundary.forEach(id => jump(id, `Граничное: ${ graph.nodes.get(id)?.name || id }`));
+
+  return options.length ? options : exitOptions(graph, node);
+}
+
+/**
+ * Конец пути внутри подпроцесса: токен возвращается на уровень выше и идёт
+ * по исходящим потокам подпроцесса (у вложенных без потоков — ближайшего предка с потоками).
+ */
+function exitOptions(graph: BpmnGraph, node: BpmnGraphNode): WalkOption[] {
+  let parent = node.parent ? graph.nodes.get(node.parent) : undefined;
+
+  while (parent && !parent.outgoing.length) {
+    parent = parent.parent ? graph.nodes.get(parent.parent) : undefined;
+  }
+
+  if (!parent) {
+    return [];
+  }
+
+  const options: WalkOption[] = [];
+
+  parent.outgoing.forEach(flowId => {
+    const flow = graph.flows.get(flowId);
+    const target = flow && graph.nodes.get(flow.targetRef);
+
+    if (flow && target) {
+      options.push({
+        key: `exit:${ flowId }`,
+        kind: 'exit',
+        targetType: 'node',
+        targetId: target.id,
+        flowId,
+        label: [ flow.name, flow.trigger && `[${ flow.trigger }]` ].filter(Boolean).join(' ') || `Из подпроцесса «${ parent!.name || parent!.id }»`,
+        target: describeNode(target)
+      });
+    }
+  });
 
   return options;
 }

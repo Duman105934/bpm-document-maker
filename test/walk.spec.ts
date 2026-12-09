@@ -188,6 +188,21 @@ describe('walk — подпроцесс и граничные события (B2
     ]);
   });
 
+  it('с конца подпроцесса — назад на уровень выше, по исходящему потоку подпроцесса', async () => {
+    const graph = await sub();
+    const ctx = { graph, screens: [] };
+    const options = nodeOptions(graph, 'B');
+
+    expect(options.map(o => [ o.targetId, o.flowId, o.kind ])).toEqual([ [ 'C', 'f2', 'exit' ] ]);
+
+    const state = stepWalk(ctx, startWalk(node('B')), options[0].key);
+
+    expect(currentPos(state)).toEqual(node('C'));
+    expect(state.steps[1].flowId).toBe('f2');
+    // у узла верхнего уровня без потоков — конец пути
+    expect(nodeOptions(graph, 'C')).toEqual([]);
+  });
+
   it('старт прохода — только верхний уровень', async () => {
     expect(walkStartNodes(await sub())).toEqual([ 'S' ]);
   });
