@@ -11,7 +11,6 @@ import {
   applyNodeChanges,
   useReactFlow,
   type Connection,
-  type Edge,
   type EdgeChange,
   type IsValidConnection,
   type NodeChange,
@@ -23,6 +22,7 @@ import '@xyflow/react/dist/style.css';
 import { isEditable } from '../app/dom';
 import Icon from '../app/Icon';
 import { isImageFile } from '../io/images';
+import { displayHeight } from '../model/geometry';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 import {
@@ -37,10 +37,12 @@ import {
   setHotspotNavigate
 } from './actions';
 import { snapBox, type Box, type Gap, type Guide } from './guides';
+import NavigateEdge, { type NavigateFlowEdge } from './NavigateEdge';
 import ScreenNode, { SCREEN_TARGET_HANDLE, parseElementHandle, type ScreenFlowNode } from './ScreenNode';
 import SnapGuides from './SnapGuides';
 
 const nodeTypes = { screen: ScreenNode };
+const edgeTypes = { navigate: NavigateEdge };
 
 const EDGE_COLOR = '#2D5BE3';
 const DELETE_KEYS = [ 'Delete', 'Backspace' ];
@@ -60,7 +62,7 @@ function nodeBox(node: ScreenFlowNode, position = node.position): Box | null {
   return w && h ? { x: position.x, y: position.y, w, h } : null;
 }
 
-type HotspotEdge = Edge<{ screenId: string; hotspotId: string }>;
+type HotspotEdge = NavigateFlowEdge;
 
 export default function PrototypeCanvas() {
   return (
@@ -154,6 +156,7 @@ function Canvas() {
 
       return [ {
         id,
+        type: 'navigate' as const,
         source: screen.id,
         sourceHandle: hotspot.id,
         target: action.targetScreenId,
@@ -161,7 +164,12 @@ function Canvas() {
         selected: selectedEdges.has(id),
         markerEnd: { type: MarkerType.ArrowClosed, color: EDGE_COLOR, width: 18, height: 18 },
         style: { stroke: EDGE_COLOR, strokeWidth: 2 },
-        data: { screenId: screen.id, hotspotId: hotspot.id }
+        data: {
+          screenId: screen.id,
+          hotspotId: hotspot.id,
+          rect: hotspot.rect,
+          bodyHeight: displayHeight(screen.displayWidth, screen.asset)
+        }
       } ];
     }));
   }, [ screens, selectedEdges ]);
@@ -226,7 +234,7 @@ function Canvas() {
   const editable = useUiStore(s => s.mode === 'edit' && s.activeLayer === 'prototype');
 
   const onEdgesDelete = useCallback((deleted: HotspotEdge[]) => {
-    clearNavigations(deleted.flatMap(edge => edge.data ? [ edge.data ] : []));
+    clearNavigations(deleted.flatMap(edge => edge.data ? [ { screenId: edge.data.screenId, hotspotId: edge.data.hotspotId } ] : []));
     setSelectedEdges(new Set());
   }, []);
 
@@ -333,6 +341,7 @@ function Canvas() {
         nodes={ nodes }
         edges={ edges }
         nodeTypes={ nodeTypes }
+        edgeTypes={ edgeTypes }
         onNodesChange={ onNodesChange }
         onEdgesChange={ onEdgesChange }
         onNodeClick={ (_, node) => useUiStore.getState().select({ type: 'screen', screenId: node.id }) }
