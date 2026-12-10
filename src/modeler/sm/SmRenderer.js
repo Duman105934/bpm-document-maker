@@ -49,8 +49,13 @@ export default class SmRenderer extends BaseRenderer {
   }
 
   canRender(element) {
-    if (!element || isLabel(element) || element.waypoints) {
+    if (!element || isLabel(element)) {
       return false;
+    }
+
+    // стрелка с экраном прототипа — ветка развилки на альтернативный экран
+    if (element.waypoints) {
+      return !!getScreenId(element);
     }
 
     if (is(element, 'bpmn:Process') || is(element, 'bpmn:Collaboration')) {
@@ -95,6 +100,26 @@ export default class SmRenderer extends BaseRenderer {
     return this._bpmnRenderer.getShapePath(element);
   }
 
+  drawConnection(parentGfx, element, attrs = {}) {
+    const connection = this._bpmnRenderer.drawConnection(parentGfx, element, attrs);
+    const screenId = getScreenId(element);
+
+    if (screenId) {
+      const middle = polylineMiddle(element.waypoints);
+
+      this._screenBadge(parentGfx, element, screenId, {
+        x: middle.x - SCREEN_BADGE_SIZE / 2,
+        y: middle.y - SCREEN_BADGE_SIZE / 2
+      });
+    }
+
+    return connection;
+  }
+
+  getConnectionPath(connection) {
+    return this._bpmnRenderer.getConnectionPath(connection);
+  }
+
   _glyph(parentGfx, kind, color, x, y, scale, strokeWidth) {
     const group = svgCreate('g', {
       transform: `translate(${ x }, ${ y }) scale(${ scale })`
@@ -128,8 +153,8 @@ export default class SmRenderer extends BaseRenderer {
   }
 
   /** Значок экрана; красный, если экрана нет в проекте. */
-  _screenBadge(parentGfx, element, screenId) {
-    const bounds = getScreenBadgeBounds(element.width, element.height);
+  _screenBadge(parentGfx, element, screenId, position) {
+    const bounds = position || getScreenBadgeBounds(element.width, element.height);
     const screen = this._smProjectBridge.getScreen(screenId);
     const color = screen ? SCREEN_COLOR : BROKEN_COLOR;
 
@@ -213,3 +238,31 @@ export default class SmRenderer extends BaseRenderer {
 }
 
 SmRenderer.$inject = [ 'eventBus', 'bpmnRenderer', 'smProjectBridge' ];
+
+/** Середина ломаной по длине — там значок экрана на стрелке. */
+function polylineMiddle(points) {
+  let total = 0;
+
+  for (let i = 1; i < points.length; i++) {
+    total += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+  }
+
+  let rest = total / 2;
+
+  for (let i = 1; i < points.length; i++) {
+    const length = Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+
+    if (rest <= length && length) {
+      const k = rest / length;
+
+      return {
+        x: points[i - 1].x + (points[i].x - points[i - 1].x) * k,
+        y: points[i - 1].y + (points[i].y - points[i - 1].y) * k
+      };
+    }
+
+    rest -= length;
+  }
+
+  return points[0] || { x: 0, y: 0 };
+}

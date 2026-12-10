@@ -67,11 +67,18 @@ export function getKindConfig(element) {
 
 /**
  * id экрана прототипа, к которому привязан элемент (sm:screen).
- * Только у видов, где есть поле экрана (Cmd, Mobile).
+ * У видов, где есть поле экрана (Cmd, Mobile), и у стрелок (sequenceFlow):
+ * ветка развилки ведёт на альтернативный экран, например экран ошибки.
  *
  * @returns {string|undefined}
  */
 export function getScreenId(element) {
+  const bo = getBo(element);
+
+  if (bo && bo.$instanceOf && bo.$instanceOf('bpmn:SequenceFlow')) {
+    return bo.get('sm:screen') || undefined;
+  }
+
   const cfg = getKindConfig(element);
 
   if (!cfg || !cfg.fields.some(field => field.source === 'screens')) {

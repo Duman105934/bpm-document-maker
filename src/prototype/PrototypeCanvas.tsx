@@ -25,8 +25,20 @@ import Icon from '../app/Icon';
 import { isImageFile } from '../io/images';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
-import { addHotspot, addScreens, clearNavigations, moveScreen, removeHotspot, setHotspotNavigate } from './actions';
+import {
+  addHotspot,
+  addScreens,
+  clearNavigations,
+  copyHotspot,
+  duplicateHotspotInPlace,
+  moveScreen,
+  pasteHotspot,
+  removeHotspot,
+  setHotspotNavigate
+} from './actions';
+import { snapBox, type Box, type Gap, type Guide } from './guides';
 import ScreenNode, { SCREEN_TARGET_HANDLE, parseElementHandle, type ScreenFlowNode } from './ScreenNode';
+import SnapGuides from './SnapGuides';
 
 const nodeTypes = { screen: ScreenNode };
 
@@ -35,6 +47,18 @@ const DELETE_KEYS = [ 'Delete', 'Backspace' ];
 
 /** Изменения узлов, которые принимаем от React Flow (выделение и удаление — свои). */
 const LOCAL_NODE_CHANGES = new Set([ 'position', 'dimensions' ]);
+
+/** Порог прилипания к направляющим, экранные px. */
+const SNAP_PX = 6;
+
+const NO_SNAP: { guides: Guide[]; gaps: Gap[] } = { guides: [], gaps: [] };
+
+function nodeBox(node: ScreenFlowNode, position = node.position): Box | null {
+  const w = node.measured?.width;
+  const h = node.measured?.height;
+
+  return w && h ? { x: position.x, y: position.y, w, h } : null;
+}
 
 type HotspotEdge = Edge<{ screenId: string; hotspotId: string }>;
 
@@ -51,7 +75,7 @@ function Canvas() {
   const startScreenId = useProjectStore(s => s.project!.startScreenId);
   const selection = useUiStore(s => s.selection);
   const tool = useUiStore(s => s.tool);
-  const { fitView, screenToFlowPosition } = useReactFlow();
+  const { fitView, getZoom, screenToFlowPosition } = useReactFlow();
   const fileInput = useRef<HTMLInputElement>(null);
 
   // узлы: из проекта, но React Flow хранит в них measured и позицию во время перетаскивания
@@ -77,13 +101,41 @@ function Canvas() {
     });
   }, [ screens, startScreenId, selection ]);
 
+  const nodesRef = useRef(nodes);
+
+  nodesRef.current = nodes;
+
+  // направляющие при перетаскивании одного экрана: края и центры прилипают к другим экранам
+  const [ snap, setSnap ] = useState(NO_SNAP);
+
   const onNodesChange = useCallback((changes: NodeChange<ScreenFlowNode>[]) => {
     const local = changes.filter(change => LOCAL_NODE_CHANGES.has(change.type));
+    const dragged = local.filter(change => change.type === 'position' && change.dragging && change.position);
+
+    if (dragged.length === 1 && dragged[0].type === 'position' && dragged[0].position) {
+      const change = dragged[0];
+      const all = nodesRef.current;
+      const node = all.find(n => n.id === change.id);
+      const box = node && nodeBox(node, change.position);
+
+      if (box) {
+        const others = all
+          .filter(n => n.id !== change.id)
+          .map(n => nodeBox(n))
+          .filter((b): b is Box => !!b);
+        const result = snapBox(box, others, SNAP_PX / getZoom());
+
+        change.position = { x: result.x, y: result.y };
+        setSnap({ guides: result.guides, gaps: result.gaps });
+      }
+    } else if (local.some(change => change.type === 'position' && !change.dragging)) {
+      setSnap(NO_SNAP);
+    }
 
     if (local.length) {
       setNodes(nds => applyNodeChanges(local, nds));
     }
-  }, []);
+  }, [ getZoom ]);
 
   // стрелки: из зон с переходом; выделение стрелок — локальное
   const [ selectedEdges, setSelectedEdges ] = useState<Set<string>>(() => new Set());
@@ -183,8 +235,27 @@ function Canvas() {
     const onKeyDown = (event: KeyboardEvent) => {
       const ui = useUiStore.getState();
 
-      if (ui.activeLayer !== 'prototype' || ui.mode !== 'edit' || ui.dialog ||
-          event.ctrlKey || event.metaKey || event.altKey || isEditable(event.target)) {
+      if (ui.activeLayer !== 'prototype' || ui.mode !== 'edit' || ui.dialog || event.altKey || isEditable(event.target)) {
+        return;
+      }
+
+      if (event.ctrlKey || event.metaKey) {
+        // event.code — чтобы работало и в русской раскладке
+        const key = event.code.startsWith('Key') ? event.code.slice(3).toLowerCase() : '';
+        const selection = ui.selection;
+
+        // выделенный на странице текст копируется как обычно
+        if (key === 'c' && selection?.type === 'hotspot' && !window.getSelection()?.toString()) {
+          event.preventDefault();
+          copyHotspot(selection.screenId, selection.hotspotId);
+        } else if (key === 'v' && selection && ui.clipboard) {
+          event.preventDefault();
+          pasteHotspot(selection.screenId);
+        } else if (key === 'd' && selection?.type === 'hotspot') {
+          event.preventDefault();
+          duplicateHotspotInPlace(selection.screenId, selection.hotspotId);
+        }
+
         return;
       }
 
@@ -266,7 +337,13 @@ function Canvas() {
         onEdgesChange={ onEdgesChange }
         onNodeClick={ (_, node) => useUiStore.getState().select({ type: 'screen', screenId: node.id }) }
         onNodeDragStart={ (_, node) => useUiStore.getState().select({ type: 'screen', screenId: node.id }) }
-        onNodeDragStop={ (_, node) => moveScreen(node.id, node.position) }
+        onNodeDragStop={ (_, node) => {
+          // позиция после прилипания — в своих узлах
+          const snapped = nodesRef.current.find(n => n.id === node.id)?.position ?? node.position;
+
+          setSnap(NO_SNAP);
+          moveScreen(node.id, snapped);
+        } }
         onEdgeClick={ () => useUiStore.getState().select(null) }
         onPaneClick={ () => useUiStore.getState().select(null) }
         onConnect={ onConnect }
@@ -289,6 +366,7 @@ function Canvas() {
         fitViewOptions={ { maxZoom: 1 } }
         proOptions={ { hideAttribution: true } }
       >
+        <SnapGuides guides={ snap.guides } gaps={ snap.gaps } />
         <Background variant={ BackgroundVariant.Dots } gap={ 22 } size={ 1.4 } color="#CDD2DB" />
         <MiniMap pannable zoomable nodeColor="#D5D9E2" nodeBorderRadius={ 6 } maskColor="rgba(240, 242, 246, 0.72)" />
         <Controls showInteractive={ false } />

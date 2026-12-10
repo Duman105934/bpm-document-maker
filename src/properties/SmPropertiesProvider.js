@@ -121,6 +121,15 @@ function GeneralGroup(element) {
       hint: 'Событие или условие, по которому выполняется переход',
       isEdited: isTextFieldEntryEdited
     });
+
+    entries.push({
+      id: 'sm-screen',
+      component: ScreenSelectEntry,
+      attr: 'screen',
+      label: 'Экран прототипа',
+      hint: 'Альтернативный экран этой ветки, например экран ошибки. Значок на стрелке открывает экран',
+      isEdited: isSelectEntryEdited
+    });
   }
 
   entries.push({

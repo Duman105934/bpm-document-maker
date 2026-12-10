@@ -47,6 +47,8 @@ export interface BpmnGraphFlow {
   name?: string;
   /** sm:trigger */
   trigger?: string;
+  /** sm:screen: ветка ведёт на альтернативный экран прототипа (например, экран ошибки) */
+  screenId?: string;
 }
 
 export interface BpmnGraph {
@@ -109,7 +111,8 @@ function visitContainer(container: Moddle, graph: BpmnGraph, bounds: Map<string,
           sourceRef,
           targetRef,
           name: element.get('name') || undefined,
-          trigger: element.get('sm:trigger') || undefined
+          trigger: element.get('sm:trigger') || undefined,
+          screenId: getScreenId(element)
         });
       }
 

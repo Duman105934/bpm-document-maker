@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 import { bpmnBridge } from '../bpmn/bpmnBridge';
 import { viewerBridge } from '../bpmn/viewerBridge';
-import type { ApiCall } from '../model/types';
+import type { ApiCall, Hotspot } from '../model/types';
 
 export type Layer = 'prototype' | 'bpmn';
 export type Mode = 'edit' | 'view';
@@ -29,6 +29,8 @@ export interface UiState {
   /** идёт выбор узла на схеме («Выбрать на схеме») */
   picking: boolean;
   problemsVisible: boolean;
+  /** скопированная зона (Ctrl/⌘+C): вставляется на выбранный экран (Ctrl/⌘+V) */
+  clipboard: { hotspot: Hotspot; screenId: string } | null;
 
   /** режим «Просмотр»: XML схемы, снятый при входе */
   viewXml: string | null;
@@ -46,6 +48,7 @@ export interface UiState {
   showStatus(message: string, type?: StatusType, timeout?: number): void;
   setPicking(picking: boolean): void;
   toggleProblems(visible?: boolean): void;
+  setClipboard(clipboard: UiState['clipboard']): void;
 
   /** Слой «Прототип», показать и выделить экран (или зону). */
   openScreen(screenId: string, hotspotId?: string): void;
@@ -73,6 +76,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   focusScreen: null,
   picking: false,
   problemsVisible: false,
+  clipboard: null,
   viewXml: null,
   viewScreenId: null,
   viewCall: null,
@@ -116,6 +120,10 @@ export const useUiStore = create<UiState>()((set, get) => ({
 
   toggleProblems(visible) {
     set(state => ({ problemsVisible: visible ?? !state.problemsVisible }));
+  },
+
+  setClipboard(clipboard) {
+    set({ clipboard });
   },
 
   openScreen(screenId, hotspotId) {

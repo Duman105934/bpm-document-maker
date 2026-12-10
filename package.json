@@ -9,7 +9,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:leaks": "node scripts/check-leaks.mjs --all"
   },
   "dependencies": {
     "@bpmn-io/properties-panel": "^3.59.0",

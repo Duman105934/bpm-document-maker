@@ -116,6 +116,8 @@ export interface Problem {
 /** Минимум графа схемы, который нужен для проверки ссылок. */
 export interface ProblemGraph {
   nodes: Map<string, { id: string; name: string; kind?: string; screenId?: string }>;
+  /** стрелки с экраном прототипа (ветка развилки на альтернативный экран) */
+  flows?: Map<string, { id: string; name?: string; screenId?: string }>;
 }
 
 /**
@@ -175,6 +177,13 @@ export function findProblems(project: Project, graph: ProblemGraph): Problem[] {
       add('error', `${ label }: экран прототипа ${ node.screenId } не найден`, target, `node-screen:${ node.id }`);
     } else if (node.kind === 'cmd' && !node.screenId) {
       add('warning', `${ label } (Cmd): не выбран экран прототипа`, target, `cmd-screen:${ node.id }`);
+    }
+  });
+
+  graph.flows?.forEach(flow => {
+    if (flow.screenId && !screenIds.has(flow.screenId)) {
+      add('error', `Стрелка «${ flow.name || flow.id }»: экран прототипа ${ flow.screenId } не найден`,
+        { type: 'bpmn', elementId: flow.id }, `flow-screen:${ flow.id }`);
     }
   });
 

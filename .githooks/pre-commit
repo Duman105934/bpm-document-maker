@@ -1,0 +1,4 @@
+#!/bin/sh
+# Не даёт закоммитить рабочие данные: .fmg, схемы, скриншоты, слова из .leak-words.
+# Подключение один раз: git config core.hooksPath .githooks
+exec node scripts/check-leaks.mjs

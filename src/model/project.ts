@@ -68,6 +68,51 @@ export function createApiCall(partial: Partial<ApiCall> = {}): ApiCall {
   };
 }
 
+/** Данные вызова без id: их переносит «Заполнить из вызова». */
+export function callData(call: ApiCall): Omit<ApiCall, 'id'> {
+  const { id: _id, ...data } = call;
+
+  return { ...data };
+}
+
+/** Копия вызова с новым id. */
+export function cloneApiCall(call: ApiCall): ApiCall {
+  return { ...callData(call), id: newId('call') };
+}
+
+/** Копия действия зоны: у вызова новый id, переход — тот же. */
+export function cloneAction(action: Action | null): Action | null {
+  if (!action) {
+    return null;
+  }
+
+  return action.type === 'gateway' ? { type: 'gateway', call: cloneApiCall(action.call) } : { ...action };
+}
+
+/** Сдвиг копии зоны на том же экране, в долях картинки. */
+export const DUPLICATE_OFFSET = 0.02;
+
+/**
+ * Копия зоны с новыми id. На том же экране сдвигается вниз-вправо,
+ * чтобы не закрыть оригинал; на другом — встаёт на то же место.
+ */
+export function cloneHotspot(hotspot: Hotspot, opts: { offset?: boolean; name?: string } = {}): Hotspot {
+  const { rect } = hotspot;
+  const shift = opts.offset ? DUPLICATE_OFFSET : 0;
+
+  return {
+    id: newId('hs'),
+    name: opts.name ?? hotspot.name,
+    rect: {
+      x: Math.min(rect.x + shift, 1 - rect.w),
+      y: Math.min(rect.y + shift, 1 - rect.h),
+      w: rect.w,
+      h: rect.h
+    },
+    action: cloneAction(hotspot.action)
+  };
+}
+
 // миграция и проверка ////////////////////
 
 /**
