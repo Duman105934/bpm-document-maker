@@ -1,3 +1,21 @@
 node_modules
 dist
 .DS_Store
+
+# рабочие данные: проекты, схемы и скриншоты экранов — корпоративные, в git не попадают
+*.fmg
+*.bpmn
+!src/resources/*.bpmn
+!test/**/*.bpmn
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.pdf
+*.svg
+!src/assets/**
+!test/fixtures/**
+# локальный список запрещённых слов (названия компании, хосты, сервисы) — см. scripts/check-leaks.mjs
+.leak-words
+.env*
