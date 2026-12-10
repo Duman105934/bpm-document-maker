@@ -15,7 +15,7 @@ export interface ElementDoc {
   summary: string;
   documentation: string;
   fields: Array<{ key: string; label: string; value: string }>;
-  parameters: Array<{ name: string; direction: 'in' | 'out'; type: string; required: boolean; description: string }>;
+  parameters: Array<{ name: string; direction: 'in' | 'out'; location?: string; type: string; required: boolean; description: string }>;
   json: Array<{ id: string; name: string; direction: string; body: string; error: string | null; role?: 'request' | 'response' }>;
   columns: Array<{
     id: string;
@@ -98,7 +98,7 @@ export default function ElementInfo({ doc, onClose }: { doc: ElementDoc; onClose
                 <tr key={ index }>
                   <td>{ p.direction === 'out' ? '←' : '→' }</td>
                   <td><code>{ p.name }</code>{ p.required ? ' *' : '' }</td>
-                  <td>{ p.type }</td>
+                  <td>{ [ p.location, p.type ].filter(Boolean).join(' · ') }</td>
                   <td>{ p.description }</td>
                 </tr>
               )) }

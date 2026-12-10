@@ -164,3 +164,9 @@ export const DIRECTION_LABELS = {
   in: 'входящий',
   out: 'исходящий'
 };
+
+/** Где передаётся параметр запроса (как `in` в OpenAPI); можно ввести своё значение. */
+export const PARAMETER_LOCATIONS = [ 'path', 'query', 'header', 'body', 'cookie', 'form-data' ];
+
+/** Основные типы параметров; можно ввести свой тип. */
+export const PARAMETER_TYPES = [ 'string', 'integer', 'number', 'boolean', 'object', 'array', 'date', 'date-time', 'uuid', 'file' ];

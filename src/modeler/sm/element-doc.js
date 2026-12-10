@@ -26,7 +26,7 @@ import {
  * @property {string} summary
  * @property {string} documentation
  * @property {Array<{ key: string, label: string, value: string }>} fields
- * @property {Array<{ name: string, direction: 'in'|'out', type: string, required: boolean, description: string }>} parameters
+ * @property {Array<{ name: string, direction: 'in'|'out', location: string, type: string, required: boolean, description: string }>} parameters
  * @property {Array<{ id: string, name: string, direction: string, body: string, error: string|null, role?: 'request'|'response' }>} json
  *           примеры запроса и ответа элемента API (role, id = <id>:request / <id>:response),
  *           собственный JSON элемента (id = id элемента) и JSON связанных объектов данных
@@ -60,6 +60,7 @@ export function collectElementDoc(element, bridge) {
   const parameters = getParameters(element).map(p => ({
     name: p.get('name') || '',
     direction: p.get('direction') === 'out' ? 'out' : 'in',
+    location: p.get('location') || '',
     type: p.get('type') || '',
     required: !!p.get('required'),
     description: p.get('description') || ''

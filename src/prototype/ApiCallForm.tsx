@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 
+import { bpmnBridge } from '../bpmn/bpmnBridge';
 import { describeNode } from '../bpmn/graph';
 import { useBpmnGraph } from '../bpmn/useBpmnGraph';
 import { formatJson, getJsonError } from '../modeler/sm/util.js';
@@ -8,6 +9,7 @@ import { forEachApiCall } from '../model/refs';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 import { fillCallFrom, pickCallNode, updateCall, type CallRef } from './actions';
+import CallNodeData from './CallNodeData';
 import { CommitInput, Field } from './fields';
 
 /** Узлы, к которым имеет смысл привязать вызов: не объекты данных. */
@@ -47,17 +49,6 @@ export default function ApiCallForm({ call, callRef }: { call: ApiCall; callRef:
         </Field>
       </div>
 
-      <Field label="Сервис">
-        <CommitInput value={ call.service } placeholder="otp-service" onCommit={ service => set({ service }) } />
-      </Field>
-
-      <Field label="Внутренний URL сервиса">
-        <CommitInput value={ call.serviceUrl } placeholder="/internal/otp/send" onCommit={ serviceUrl => set({ serviceUrl }) } />
-      </Field>
-
-      <JsonField label="JSON запроса" value={ call.requestJson } onCommit={ requestJson => set({ requestJson }) } />
-      <JsonField label="JSON ответа" value={ call.responseJson } onCommit={ responseJson => set({ responseJson }) } />
-
       <Field label="Описание">
         <CommitInput multiline value={ call.description } onCommit={ description => set({ description }) } />
       </Field>
@@ -85,7 +76,84 @@ export default function ApiCallForm({ call, callRef }: { call: ApiCall; callRef:
           onClick={ () => useUiStore.getState().openBpmnElement(nodeId) }
         >Перейти к узлу</button>
       </div>
+
+      { nodeId && !nodeMissing && (
+        <div className="form-field inspector-field">
+          <span>Данные узла</span>
+          <CallNodeData
+            nodeId={ nodeId }
+            empty="У узла нет параметров и JSON. Заполните их на схеме: «Перейти к узлу»"
+          />
+        </div>
+      ) }
+
+      <LegacyCallData call={ call } callRef={ callRef } nodeId={ nodeMissing ? '' : nodeId } />
     </div>
+  );
+}
+
+/** У вызова из старого проекта заполнены поля, которые теперь живут в узле API. */
+function hasLegacyData(call: ApiCall): boolean {
+  return !!(call.service || call.serviceUrl || call.requestJson.trim() || call.responseJson.trim());
+}
+
+/**
+ * Роутинг и JSON, заполненные на экране в старых версиях. Новые вызовы их не заполняют —
+ * данные берутся из узла схемы. Поля видны, только пока в них что-то есть: их можно
+ * перенести в узел API одной кнопкой, поправить или очистить.
+ */
+function LegacyCallData({ call, callRef, nodeId }: { call: ApiCall; callRef: CallRef; nodeId: string }) {
+  if (!hasLegacyData(call)) {
+    return null;
+  }
+
+  const set = (patch: Partial<ApiCall>) => updateCall(callRef, patch);
+  const clear = { service: '', serviceUrl: '', requestJson: '', responseJson: '' };
+
+  const moveToNode = () => {
+    const ui = useUiStore.getState();
+    const result = bpmnBridge.moveCallDataToApiNode(nodeId, call);
+
+    if (!result) {
+      ui.showStatus('Перенести можно только в узел вида API — выберите его в «Узел BPMN»', 'warning');
+
+      return;
+    }
+
+    if (result.kept.length) {
+      // в узле уже другие значения: ничего не теряем, поля экрана остаются для сверки
+      ui.showStatus(`В узле уже заполнено: ${ result.kept.join(', ') }. Сверьте и очистите поля экрана вручную`, 'warning');
+
+      return;
+    }
+
+    set(clear);
+    ui.showStatus(`Перенесено в узел: ${ result.moved.join(', ') }`, 'success');
+  };
+
+  return (
+    <fieldset className="legacy-call-data">
+      <legend>Из старой версии проекта</legend>
+      <p className="inspector-field-hint">
+        Теперь сервис, URL и JSON описываются один раз — в узле API на схеме, а экран показывает их оттуда.
+      </p>
+
+      <Field label="Сервис">
+        <CommitInput value={ call.service } onCommit={ service => set({ service }) } />
+      </Field>
+
+      <Field label="Внутренний URL сервиса">
+        <CommitInput value={ call.serviceUrl } onCommit={ serviceUrl => set({ serviceUrl }) } />
+      </Field>
+
+      <JsonField label="JSON запроса" value={ call.requestJson } onCommit={ requestJson => set({ requestJson }) } />
+      <JsonField label="JSON ответа" value={ call.responseJson } onCommit={ responseJson => set({ responseJson }) } />
+
+      <div className="inspector-actions">
+        <button type="button" disabled={ !nodeId } onClick={ moveToNode }>Перенести в узел</button>
+        <button type="button" onClick={ () => set(clear) }>Очистить</button>
+      </div>
+    </fieldset>
   );
 }
 
@@ -120,7 +188,7 @@ function CopyFromCall({ call, callRef }: { call: ApiCall; callRef: CallRef }) {
   }
 
   return (
-    <Field label="Заполнить из вызова" hint="Скопирует метод, URL, сервис, JSON, описание и узел BPMN">
+    <Field label="Заполнить из вызова" hint="Скопирует метод, URL, описание и узел BPMN">
       <select
         value=""
         onChange={ event => {

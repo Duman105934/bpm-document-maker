@@ -41,7 +41,7 @@ export interface NodeDoc {
   summary: string;
   documentation: string;
   fields: Array<{ key: string; label: string; value: string }>;
-  parameters: Array<{ name: string; direction: 'in' | 'out'; type: string; required: boolean; description: string }>;
+  parameters: Array<{ name: string; direction: 'in' | 'out'; location?: string; type: string; required: boolean; description: string }>;
   json: Array<{ id: string; name: string; direction: string; body: string; error: string | null; role?: 'request' | 'response' }>;
   columns: Array<{ id: string; table: string; name: string; columns: Array<{ name: string; type: string; primaryKey: boolean; nullable: boolean; description: string }> }>;
   links: Array<{ title: string; href: string }>;
@@ -246,7 +246,7 @@ export function nodeCallouts(
       title: 'Параметры',
       blocks: doc.parameters.map(p => ({
         kind: 'text' as const,
-        text: `${ p.direction === 'out' ? 'выход' : 'вход' } · ${ p.name }${ p.type ? `: ${ p.type }` : '' }` +
+        text: `${ p.direction === 'out' ? 'выход' : 'вход' }${ p.location ? ` (${ p.location })` : '' } · ${ p.name }${ p.type ? `: ${ p.type }` : '' }` +
           `${ p.required ? ' (обяз.)' : '' }${ p.description ? ` — ${ p.description }` : '' }`
       }))
     });

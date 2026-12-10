@@ -236,7 +236,7 @@ export function renderContent(element, bridge) {
       parts.push(
         `<tr><td><span class="sm-dir">${ p.direction }</span></td>` +
         `<td><code>${ esc(p.name || '—') }</code>${ required }${ description }</td>` +
-        `<td>${ esc(p.type) }</td></tr>`
+        `<td>${ esc([ p.location, p.type ].filter(Boolean).join(' · ')) }</td></tr>`
       );
     });
 
