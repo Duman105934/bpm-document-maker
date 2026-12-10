@@ -121,6 +121,11 @@
           "type": "String"
         },
         {
+          "name": "location",
+          "isAttr": true,
+          "type": "String"
+        },
+        {
           "name": "type",
           "isAttr": true,
           "type": "String"

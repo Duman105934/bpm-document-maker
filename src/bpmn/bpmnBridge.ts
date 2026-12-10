@@ -7,11 +7,23 @@
 
 import emptyXml from '../resources/empty.bpmn?raw';
 
+import { collectElementDoc } from '../modeler/sm/element-doc.js';
+import { getKind, getRequestJson, getResponseJson } from '../modeler/sm/util.js';
+import { setSingleExtension } from '../properties/extension-utils.js';
+import type { ElementDoc } from './ElementInfo';
 import { buildBpmnGraph, emptyGraph, type BpmnGraph } from './graph';
 import { normalizeSmNamespace } from './smNamespace';
 
 type Modeler = any;
 type Listener = () => void;
+
+/** Поля вызова, которые раньше заполнялись на экране, а теперь живут в узле API. */
+export interface CallLegacyData {
+  service: string;
+  serviceUrl: string;
+  requestJson: string;
+  responseJson: string;
+}
 type RemapListener = (oldId: string, newId: string) => void;
 
 export interface PickResult {
@@ -200,6 +212,73 @@ class BpmnBridge {
     }
 
     return this.graphCache;
+  }
+
+  /** Описание узла (параметры, JSON запроса и ответа…) — для вызова на экране; null, если узла нет. */
+  getElementDoc(id: string): ElementDoc | null {
+    const element = id && this.modeler ? this.modeler.get('elementRegistry').get(id) : null;
+
+    if (!element) {
+      return null;
+    }
+
+    return { id, ...collectElementDoc(element, this.modeler.get('smProjectBridge')) } as ElementDoc;
+  }
+
+  /**
+   * Перенести данные вызова из старого проекта (роутинг, JSON) в узел API.
+   * Заполняются только пустые поля узла, ничего не затирается.
+   * @returns что перенесено и что пропущено, потому что в узле уже есть своё; null — узел не API
+   */
+  moveCallDataToApiNode(id: string, data: CallLegacyData): { moved: string[]; kept: string[] } | null {
+    const modeler = this.modeler;
+    const element = modeler && id ? modeler.get('elementRegistry').get(id) : null;
+
+    if (!element || getKind(element) !== 'api') {
+      return null;
+    }
+
+    const bo = element.businessObject;
+    const commandStack = modeler.get('commandStack');
+    const bpmnFactory = modeler.get('bpmnFactory');
+    const moved: string[] = [];
+    const kept: string[] = [];
+    const attrs: Record<string, string> = {};
+
+    const take = (label: string, value: string, current: string, apply: () => void) => {
+      if (!value.trim()) {
+        return;
+      }
+
+      if (current.trim() && current.trim() !== value.trim()) {
+        kept.push(label);
+      } else {
+        if (!current.trim()) {
+          apply();
+        }
+
+        moved.push(label);
+      }
+    };
+
+    take('сервис', data.service, bo.get('sm:controller') || '', () => { attrs['sm:controller'] = data.service; });
+    take('внутренний URL', data.serviceUrl, bo.get('sm:endpoint') || '', () => { attrs['sm:endpoint'] = data.serviceUrl; });
+
+    const jsons: Array<[ string, string ]> = [];
+
+    take('JSON запроса', data.requestJson, getRequestJson(bo), () => jsons.push([ 'sm:RequestJson', data.requestJson ]));
+    take('JSON ответа', data.responseJson, getResponseJson(bo), () => jsons.push([ 'sm:ResponseJson', data.responseJson ]));
+
+    if (Object.keys(attrs).length || jsons.length) {
+      // несколько команд подряд — отдельные записи undo схемы; это разовая миграция старых данных
+      if (Object.keys(attrs).length) {
+        modeler.get('modeling').updateProperties(element, attrs);
+      }
+
+      jsons.forEach(([ type, body ]) => setSingleExtension({ element, bpmnFactory, commandStack, type, properties: { body } }));
+    }
+
+    return { moved, kept };
   }
 
   hasElement(id: string): boolean {

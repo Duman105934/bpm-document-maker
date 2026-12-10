@@ -35,6 +35,9 @@ import {
   setSingleExtension
 } from './extension-utils.js';
 
+import { PARAMETER_LOCATIONS, PARAMETER_TYPES } from '../modeler/sm/kinds.js';
+
+import PresetSelectEntry from './PresetSelectEntry.js';
 import ScreenSelectEntry from './ScreenSelectEntry.js';
 
 const LOW_PRIORITY = 500;
@@ -227,14 +230,22 @@ function ParametersGroup(element, injector) {
   const items = getParameters(element).map((parameter, index) => {
     const id = `${ element.id }-sm-parameter-${ index }`;
     const direction = parameter.get('direction') === 'out' ? 'out' : 'in';
+    const details = [ parameter.get('location'), parameter.get('type') ].filter(Boolean).join(', ');
 
     return {
       id,
-      label: `${ direction === 'out' ? '⇠ out' : '⇢ in' } · ${ parameter.get('name') || '<без имени>' }`,
+      label: `${ direction === 'out' ? '⇠ out' : '⇢ in' } · ${ parameter.get('name') || '<без имени>' }${ details ? ` (${ details })` : '' }`,
       entries: [
         { id: `${ id }-name`, component: ModdleTextEntry, moddleElement: parameter, attr: 'name', label: 'Имя' },
         { id: `${ id }-direction`, component: DirectionEntry, parameter },
-        { id: `${ id }-type`, component: ModdleTextEntry, moddleElement: parameter, attr: 'type', label: 'Тип', hint: 'string, number, boolean, object, …' },
+        {
+          id: `${ id }-location`, component: PresetSelectEntry, moddleElement: parameter, attr: 'location',
+          label: 'Расположение', hint: 'Где передаётся: path, query, header, body…', presets: PARAMETER_LOCATIONS
+        },
+        {
+          id: `${ id }-type`, component: PresetSelectEntry, moddleElement: parameter, attr: 'type',
+          label: 'Тип', hint: 'Нет в списке — выберите «свой…» и введите тип', presets: PARAMETER_TYPES
+        },
         { id: `${ id }-required`, component: RequiredEntry, parameter },
         { id: `${ id }-description`, component: ModdleTextEntry, moddleElement: parameter, attr: 'description', label: 'Описание', multiline: true }
       ],

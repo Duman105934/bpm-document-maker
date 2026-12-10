@@ -71,6 +71,39 @@ describe('collectElementDoc', () => {
     expect(saved).toContain('<sm:RequestJson>{"phone":"+7"}</sm:RequestJson>');
   });
 
+  it('расположение параметра (path, header, свой вариант) читается и сохраняется; в старых схемах его нет', async () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:sm="http://bpm-document-maker/schema/bpmn/sm" id="D" targetNamespace="x">
+  <bpmn:process id="P">
+    <bpmn:task id="Api" sm:kind="api">
+      <bpmn:extensionElements>
+        <sm:Parameters>
+          <sm:Parameter name="id" direction="in" location="path" type="uuid" required="true" />
+          <sm:Parameter name="X-Trace" direction="in" location="x-custom" type="my-type" />
+          <sm:Parameter name="status" direction="out" type="string" />
+        </sm:Parameters>
+      </bpmn:extensionElements>
+    </bpmn:task>
+  </bpmn:process>
+</bpmn:definitions>`;
+    const moddle = new BpmnModdle({ sm: smDescriptor });
+    const { rootElement, warnings } = await moddle.fromXML(xml);
+
+    expect(warnings).toEqual([]);
+
+    const doc = collectElementDoc(rootElement.rootElements[0].flowElements[0]);
+
+    expect(doc.parameters.map(p => [ p.name, p.direction, p.location, p.type ])).toEqual([
+      [ 'id', 'in', 'path', 'uuid' ],
+      [ 'X-Trace', 'in', 'x-custom', 'my-type' ],
+      [ 'status', 'out', '', 'string' ]
+    ]);
+
+    const { xml: saved } = await moddle.toXML(rootElement);
+
+    expect(saved).toContain('location="path"');
+  });
+
   it('describes own JSON with direction label', async () => {
     const doc = collectElementDoc((await elements()).get('Json_Req'));
 

@@ -1,5 +1,6 @@
 import { describeNode } from '../bpmn/graph';
 import Icon from '../app/Icon';
+import CallNodeData from './CallNodeData';
 import { useBpmnGraph } from '../bpmn/useBpmnGraph';
 import { formatJson } from '../modeler/sm/util.js';
 import { useProjectStore } from '../store/projectStore';
@@ -40,8 +41,11 @@ export default function CallCard() {
 
       { call.description && <p className="call-card__description">{ call.description }</p> }
 
+      {/* старые проекты: JSON на самом вызове; новые — только в узле схемы */}
       <JsonBlock title="Запрос" value={ call.requestJson } />
       <JsonBlock title="Ответ" value={ call.responseJson } />
+
+      { node && <CallNodeData nodeId={ node.id } /> }
 
       <footer className="call-card__foot">
         { call.bpmnElementId ? (
