@@ -8,6 +8,7 @@
  */
 
 import type { Bounds, BpmnGraph } from '../bpmn/graph';
+import { callTitle } from '../model/callView';
 import { displayHeight } from '../model/geometry';
 import { buildFlowOrder, sortHotspots } from '../model/flow';
 import type { Project, Screen } from '../model/types';
@@ -306,7 +307,7 @@ export function buildOverviewSvg(input: OverviewInput): string {
           kind: 'call',
           nodeId: call.bpmnElementId,
           screenPoint: { x: p.x + (p.w * (i + 1)) / (onOpen.length + 1), y: p.y + p.h },
-          title: call.name || 'Вызов при открытии'
+          title: callTitle(call, graph) || 'Вызов при открытии'
         });
       }
     });
@@ -320,7 +321,7 @@ export function buildOverviewSvg(input: OverviewInput): string {
           kind: 'call',
           nodeId: call.bpmnElementId!,
           screenPoint: { x: r.x + r.w / 2, y: r.y + r.h },
-          title: call.name || hotspot.name
+          title: callTitle(call, graph) || hotspot.name
         });
       }
     });

@@ -57,7 +57,7 @@ export function createApiCall(partial: Partial<ApiCall> = {}): ApiCall {
   return {
     id: newId('call'),
     name: '',
-    method: 'POST',
+    method: '',
     gatewayUrl: '',
     service: '',
     serviceUrl: '',
@@ -319,7 +319,8 @@ function normalizeApiCall(c: any): ApiCall | null {
     return null;
   }
 
-  const method = HTTP_METHODS.includes(c.method) ? c.method : 'POST';
+  // '' — метод берётся из узла схемы; неизвестное значение из старых файлов — как раньше, POST
+  const method = c.method === '' || HTTP_METHODS.includes(c.method) ? c.method : 'POST';
 
   return {
     id: typeof c.id === 'string' && c.id ? c.id : newId('call'),

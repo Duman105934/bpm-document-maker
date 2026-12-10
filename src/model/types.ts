@@ -20,8 +20,10 @@ export interface Rect {
 /** Вызов backend через API Gateway. */
 export interface ApiCall {
   id: string;
+  /** своё название: в форме больше нет, показывается название узла (см. callTitle); хранится ради старых файлов */
   name: string;
-  method: HttpMethod;
+  /** метод на gateway; '' — как у узла схемы (sm:method), см. callMethod */
+  method: HttpMethod | '';
   /** внешний URL на API Gateway */
   gatewayUrl: string;
   /** микросервис, в который gateway маршрутизирует запрос */

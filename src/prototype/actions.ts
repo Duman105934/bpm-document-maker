@@ -379,13 +379,13 @@ export function updateCall(ref: CallRef, patch: ApiCallPatch) {
 
 /** @returns id нового вызова */
 export function addOnOpenCall(screenId: string): string {
-  const call = createApiCall({ method: 'GET' });
+  // метод и название — из узла схемы, когда его выберут
+  const call = createApiCall();
 
   update(project => {
     const screen = findScreen(project, screenId);
 
     if (screen) {
-      call.name = `Вызов ${ screen.onOpenCalls.length + 1 }`;
       screen.onOpenCalls.push(call);
     }
   });

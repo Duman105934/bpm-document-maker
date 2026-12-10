@@ -128,7 +128,12 @@ describe('buildOverviewSvg', () => {
   });
 
   it('экранирует тексты и не пропускает скрипты и обработчики', () => {
-    const svg = buildOverviewSvg(input(sample()));
+    const data = input(sample());
+
+    // подпись связи вызова — название узла схемы
+    data.graph.nodes.get('Cmd_1')!.name = '<script>';
+
+    const svg = buildOverviewSvg(data);
     const doc = parse(svg);
 
     expect(doc.querySelector('script')).toBeNull();

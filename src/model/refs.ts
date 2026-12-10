@@ -5,6 +5,7 @@
  * projectStore.updateProject, где он уже скопирован.
  */
 
+import { callTitle } from './callView';
 import type { ApiCall, Hotspot, Project, Screen } from './types';
 
 /**
@@ -156,14 +157,14 @@ export function findProblems(project: Project, graph: ProblemGraph): Problem[] {
       } else if (action.type === 'navigate' && !screenIds.has(action.targetScreenId)) {
         add('error', `${ label }: переход на несуществующий экран`, target, `hs-nav:${ hotspot.id }`);
       } else if (action.type === 'gateway') {
-        checkCall(action.call, `${ label }, вызов «${ action.call.name || 'без названия' }»`, target);
+        checkCall(action.call, `${ label }, вызов «${ callTitle(action.call, graph) || 'без названия' }»`, target);
       }
     });
 
     screen.onOpenCalls.forEach(call => {
       checkCall(
         call,
-        `${ screenLabel(screen) }, вызов при открытии «${ call.name || 'без названия' }»`,
+        `${ screenLabel(screen) }, вызов при открытии «${ callTitle(call, graph) || 'без названия' }»`,
         { type: 'call', screenId: screen.id, callId: call.id }
       );
     });
