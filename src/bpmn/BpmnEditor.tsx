@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 
+import PanelResizer from '../app/PanelResizer';
 import { createModeler } from './createModeler.js';
 import { bpmnBridge } from './bpmnBridge';
 import { useProjectStore } from '../store/projectStore';
@@ -79,6 +80,7 @@ export default function BpmnEditor({ visible }: { visible: boolean }) {
   return (
     <div className="bpmn-layer">
       <div className="bpmn-canvas" ref={ canvasRef } />
+      { propertiesVisible && <PanelResizer /> }
       <aside
         className="bpmn-properties"
         ref={ propertiesRef }

@@ -23,7 +23,10 @@ export interface UiState {
   /** несколько выбранных экранов (Shift+клик, рамка с Shift, Ctrl/⌘+A); при выборе — selection = null */
   screenGroup: string[];
   tool: PrototypeTool;
+  /** правая панель (инспектор прототипа, свойства схемы) показана; запоминается между сессиями */
   propertiesVisible: boolean;
+  /** ширина правой панели, px; null — по умолчанию из CSS (--panel-width) */
+  panelWidth: number | null;
   status: { message: string; type: StatusType } | null;
   dialog: 'new' | 'settings' | null;
   /** запрос показать экран на canvas прототипа (fitView); nonce — повторный запрос того же экрана */
@@ -48,6 +51,7 @@ export interface UiState {
   selectScreens(screenIds: string[]): void;
   setTool(tool: PrototypeTool): void;
   toggleProperties(): void;
+  setPanelWidth(width: number | null): void;
   openDialog(dialog: UiState['dialog']): void;
   showStatus(message: string, type?: StatusType, timeout?: number): void;
   setPicking(picking: boolean): void;
@@ -69,13 +73,45 @@ export interface UiState {
 
 let statusTimer: ReturnType<typeof setTimeout> | undefined;
 
+const PANEL_PREF_KEY = 'bpm-document-maker:panel';
+export const PANEL_MIN_WIDTH = 240;
+
+/** Шире 70% окна панель закрыла бы canvas. */
+export function clampPanelWidth(width: number): number {
+  const max = Math.max(PANEL_MIN_WIDTH, Math.round(window.innerWidth * 0.7));
+
+  return Math.round(Math.min(max, Math.max(PANEL_MIN_WIDTH, width)));
+}
+
+function readPanelPref(): { visible: boolean; width: number | null } {
+  try {
+    const pref = JSON.parse(localStorage.getItem(PANEL_PREF_KEY) || '{}');
+
+    return {
+      visible: pref.visible !== false,
+      width: typeof pref.width === 'number' && Number.isFinite(pref.width) ? pref.width : null
+    };
+  } catch {
+    return { visible: true, width: null };
+  }
+}
+
+function writePanelPref({ propertiesVisible, panelWidth }: { propertiesVisible: boolean; panelWidth: number | null }) {
+  try {
+    localStorage.setItem(PANEL_PREF_KEY, JSON.stringify({ visible: propertiesVisible, width: panelWidth }));
+  } catch {
+    // приватный режим или переполнение — настройка просто не запомнится
+  }
+}
+
 export const useUiStore = create<UiState>()((set, get) => ({
   activeLayer: 'prototype',
   mode: 'edit',
   selection: null,
   screenGroup: [],
   tool: 'select',
-  propertiesVisible: true,
+  propertiesVisible: readPanelPref().visible,
+  panelWidth: readPanelPref().width,
   status: null,
   dialog: null,
   focusScreen: null,
@@ -112,6 +148,12 @@ export const useUiStore = create<UiState>()((set, get) => ({
 
   toggleProperties() {
     set(state => ({ propertiesVisible: !state.propertiesVisible }));
+    writePanelPref(get());
+  },
+
+  setPanelWidth(width) {
+    set({ panelWidth: width === null ? null : clampPanelWidth(width) });
+    writePanelPref(get());
   },
 
   openDialog(dialog) {
