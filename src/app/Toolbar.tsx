@@ -96,12 +96,12 @@ export default function Toolbar() {
       <div className="toolbar__right">
         { project && !viewing && <ProblemsToggle /> }
 
-        { project && !viewing && activeLayer === 'bpmn' && (
+        { project && !viewing && (
           <button
             type="button"
             className={ `tool-button tool-button--icon ${ propertiesVisible ? 'active' : '' }` }
             aria-pressed={ propertiesVisible }
-            title="Показать / скрыть панель свойств"
+            title="Показать / скрыть правую панель. Ширина меняется перетаскиванием её левого края"
             aria-label="Панель свойств"
             onClick={ () => ui().toggleProperties() }
           >

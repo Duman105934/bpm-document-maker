@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 
 import BpmnEditor from './bpmn/BpmnEditor';
 import BpmnViewer from './bpmn/BpmnViewer';
@@ -32,6 +32,7 @@ export default function App() {
   const problemsVisible = useUiStore(s => s.problemsVisible);
   const mode = useUiStore(s => s.mode);
   const viewXml = useUiStore(s => s.viewXml);
+  const panelWidth = useUiStore(s => s.panelWidth);
   const editing = mode === 'edit';
   const [ booting, setBooting ] = useState(true);
 
@@ -132,7 +133,7 @@ export default function App() {
   }, []);
 
   return (
-    <div className="app">
+    <div className="app" style={ panelWidth ? { '--panel-width': `${ panelWidth }px` } as CSSProperties : undefined }>
       <Toolbar />
 
       <main className={ `workspace ${ project && !editing ? 'workspace--view' : '' }` }>
