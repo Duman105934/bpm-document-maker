@@ -29,6 +29,8 @@ const MAX_DISPLAY_WIDTH = 1600;
 export default function Inspector() {
   const project = useProjectStore(s => s.project)!;
   const selection = useUiStore(s => s.selection);
+  const screenGroup = useUiStore(s => s.screenGroup);
+  const group = project.screens.filter(s => screenGroup.includes(s.id));
 
   const screen = selection ? project.screens.find(s => s.id === selection.screenId) : undefined;
   const hotspot = screen && selection?.type === 'hotspot'
@@ -37,12 +39,39 @@ export default function Inspector() {
 
   return (
     <aside className="inspector" aria-label="Свойства">
-      { hotspot && screen
+      { group.length > 1
+        ? <GroupInspector screens={ group } />
+        : hotspot && screen
         ? <HotspotInspector key={ hotspot.id } project={ project } screen={ screen } hotspot={ hotspot } />
         : screen
           ? <ScreenInspector key={ screen.id } project={ project } screen={ screen } />
           : <ProjectOverview project={ project } /> }
     </aside>
+  );
+}
+
+// группа экранов ////////////////////
+
+function GroupInspector({ screens }: { screens: Screen[] }) {
+  return (
+    <>
+      <h3 className="inspector-title">Выбрано экранов: { screens.length }</h3>
+
+      <ul className="inspector-list">
+        { screens.map(screen => (
+          <li key={ screen.id }>
+            <button type="button" onClick={ () => useUiStore.getState().select({ type: 'screen', screenId: screen.id }) }>
+              <span>{ screen.name || 'Без названия' }</span>
+            </button>
+          </li>
+        )) }
+      </ul>
+
+      <p className="inspector-hint">
+        Перетащите любой из выбранных экранов — сдвинется вся группа. Shift+клик добавляет или убирает экран,
+        Esc снимает выбор.
+      </p>
+    </>
   );
 }
 
@@ -78,6 +107,7 @@ function ProjectOverview({ project }: { project: Project }) {
           <li>Добавьте экраны: кнопка «Экраны» или перетащите картинки на холст.</li>
           <li>Наведите на элемент экрана и потяните «+» на другой экран — появятся зона и переход.</li>
           <li>«Зона» (<kbd>R</kbd>) — клик по элементу или прямоугольник вручную.</li>
+          <li>Shift+клик или Shift + рамка — выбрать несколько экранов и двигать их вместе.</li>
           <li>Действие зоны «Вызов через gateway» связывает её с узлом BPMN-схемы.</li>
           <li>«Просмотр» проходит весь флоу по шагам: экраны и схему.</li>
         </ol>

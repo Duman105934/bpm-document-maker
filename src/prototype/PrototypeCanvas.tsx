@@ -32,6 +32,7 @@ import {
   copyHotspot,
   duplicateHotspotInPlace,
   moveScreen,
+  moveScreens,
   pasteHotspot,
   removeHotspot,
   setHotspotNavigate
@@ -76,6 +77,7 @@ function Canvas() {
   const screens = useProjectStore(s => s.project!.screens);
   const startScreenId = useProjectStore(s => s.project!.startScreenId);
   const selection = useUiStore(s => s.selection);
+  const screenGroup = useUiStore(s => s.screenGroup);
   const tool = useUiStore(s => s.tool);
   const { fitView, getZoom, screenToFlowPosition } = useReactFlow();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -97,11 +99,11 @@ function Canvas() {
           position: old?.dragging ? old.position : screen.position,
           dragHandle: '.screen-node__header, .screen-node__image',
           data: { screen, isStart: screen.id === startScreenId },
-          selected: selection?.screenId === screen.id
+          selected: selection?.screenId === screen.id || screenGroup.includes(screen.id)
         };
       });
     });
-  }, [ screens, startScreenId, selection ]);
+  }, [ screens, startScreenId, selection, screenGroup ]);
 
   const nodesRef = useRef(nodes);
 
@@ -110,7 +112,21 @@ function Canvas() {
   // направляющие при перетаскивании одного экрана: края и центры прилипают к другим экранам
   const [ snap, setSnap ] = useState(NO_SNAP);
 
+  // рамка выбора (Shift + протянуть по пустому месту): выбор узлов принимаем только от неё
+  const boxSelecting = useRef<Set<string> | null>(null);
+
   const onNodesChange = useCallback((changes: NodeChange<ScreenFlowNode>[]) => {
+    const box = boxSelecting.current;
+
+    if (box) {
+      const select = changes.filter(change => change.type === 'select');
+
+      if (select.length) {
+        select.forEach(change => change.selected ? box.add(change.id) : box.delete(change.id));
+        useUiStore.getState().selectScreens([ ...box ]);
+      }
+    }
+
     const local = changes.filter(change => LOCAL_NODE_CHANGES.has(change.type));
     const dragged = local.filter(change => change.type === 'position' && change.dragging && change.position);
 
@@ -177,7 +193,8 @@ function Canvas() {
   const onEdgesChange = useCallback((changes: EdgeChange<HotspotEdge>[]) => {
     const select = changes.filter(change => change.type === 'select');
 
-    if (!select.length) {
+    // рамка выделяет и стрелки между экранами — Delete удалил бы переходы
+    if (!select.length || boxSelecting.current) {
       return;
     }
 
@@ -190,12 +207,12 @@ function Canvas() {
     });
   }, []);
 
-  // выбор экрана или зоны снимает выделение стрелок
+  // выбор экрана, зоны или группы снимает выделение стрелок
   useEffect(() => {
-    if (selection) {
+    if (selection || screenGroup.length) {
       setSelectedEdges(prev => prev.size ? new Set() : prev);
     }
-  }, [ selection ]);
+  }, [ selection, screenGroup ]);
 
   const isValidConnection = useCallback<IsValidConnection>(connection =>
     !!connection.sourceHandle && connection.target !== connection.source, []);
@@ -253,7 +270,10 @@ function Canvas() {
         const selection = ui.selection;
 
         // выделенный на странице текст копируется как обычно
-        if (key === 'c' && selection?.type === 'hotspot' && !window.getSelection()?.toString()) {
+        if (key === 'a') {
+          event.preventDefault();
+          ui.selectScreens(useProjectStore.getState().project?.screens.map(screen => screen.id) ?? []);
+        } else if (key === 'c' && selection?.type === 'hotspot' && !window.getSelection()?.toString()) {
           event.preventDefault();
           copyHotspot(selection.screenId, selection.hotspotId);
         } else if (key === 'v' && selection && ui.clipboard) {
@@ -273,7 +293,7 @@ function Canvas() {
       } else if (event.key === 'Escape') {
         if (ui.tool !== 'select') {
           ui.setTool('select');
-        } else {
+        } else if (ui.selection || ui.screenGroup.length) {
           ui.select(null);
         }
       } else if ((event.key === 'Delete' || event.key === 'Backspace') && ui.selection?.type === 'hotspot') {
@@ -344,14 +364,51 @@ function Canvas() {
         edgeTypes={ edgeTypes }
         onNodesChange={ onNodesChange }
         onEdgesChange={ onEdgesChange }
-        onNodeClick={ (_, node) => useUiStore.getState().select({ type: 'screen', screenId: node.id }) }
-        onNodeDragStart={ (_, node) => useUiStore.getState().select({ type: 'screen', screenId: node.id }) }
-        onNodeDragStop={ (_, node) => {
+        onNodeClick={ (event, node) => {
+          const ui = useUiStore.getState();
+
+          if (event.shiftKey || event.metaKey || event.ctrlKey) {
+            // Shift / Ctrl / ⌘ + клик — добавить экран в группу или убрать из неё
+            const current = ui.screenGroup.length
+              ? ui.screenGroup
+              : ui.selection?.type === 'screen' ? [ ui.selection.screenId ] : [];
+
+            ui.selectScreens(current.includes(node.id) ? current.filter(id => id !== node.id) : [ ...current, node.id ]);
+            return;
+          }
+
+          ui.select({ type: 'screen', screenId: node.id });
+        } }
+        onNodeDragStart={ (event, node) => {
+          const ui = useUiStore.getState();
+
+          // экран из группы тянет за собой всю группу; клик с модификатором обработает onNodeClick
+          if (!ui.screenGroup.includes(node.id) && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
+            ui.select({ type: 'screen', screenId: node.id });
+          }
+        } }
+        onNodeDragStop={ (_, node, dragged) => {
+          setSnap(NO_SNAP);
+
+          if (dragged.length > 1) {
+            moveScreens(dragged.map(n => ({ id: n.id, position: n.position })));
+            return;
+          }
+
           // позиция после прилипания — в своих узлах
           const snapped = nodesRef.current.find(n => n.id === node.id)?.position ?? node.position;
 
-          setSnap(NO_SNAP);
           moveScreen(node.id, snapped);
+        } }
+        onSelectionStart={ () => {
+          const ui = useUiStore.getState();
+
+          boxSelecting.current = new Set(ui.screenGroup.length
+            ? ui.screenGroup
+            : ui.selection?.type === 'screen' ? [ ui.selection.screenId ] : []);
+        } }
+        onSelectionEnd={ () => {
+          boxSelecting.current = null;
         } }
         onEdgeClick={ () => useUiStore.getState().select(null) }
         onPaneClick={ () => useUiStore.getState().select(null) }
@@ -364,7 +421,8 @@ function Canvas() {
         // клавиатура react-flow слушает document: на скрытом слое и в просмотре — выключить
         deleteKeyCode={ editable ? DELETE_KEYS : null }
         multiSelectionKeyCode={ null }
-        selectionKeyCode={ null }
+        // Shift + протянуть по пустому месту — рамка выбора экранов
+        selectionKeyCode={ editable ? 'Shift' : null }
         nodesConnectable
         connectionRadius={ 30 }
         connectionLineStyle={ { stroke: EDGE_COLOR, strokeWidth: 2 } }
