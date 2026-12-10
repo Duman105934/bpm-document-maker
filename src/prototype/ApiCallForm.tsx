@@ -4,8 +4,10 @@ import { describeNode } from '../bpmn/graph';
 import { useBpmnGraph } from '../bpmn/useBpmnGraph';
 import { formatJson, getJsonError } from '../modeler/sm/util.js';
 import { HTTP_METHODS, type ApiCall, type HttpMethod } from '../model/types';
+import { forEachApiCall } from '../model/refs';
+import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
-import { pickCallNode, updateCall, type CallRef } from './actions';
+import { fillCallFrom, pickCallNode, updateCall, type CallRef } from './actions';
 import { CommitInput, Field } from './fields';
 
 /** Узлы, к которым имеет смысл привязать вызов: не объекты данных. */
@@ -27,6 +29,8 @@ export default function ApiCallForm({ call, callRef }: { call: ApiCall; callRef:
 
   return (
     <div className="api-call-form">
+      <CopyFromCall call={ call } callRef={ callRef } />
+
       <Field label="Название">
         <CommitInput value={ call.name } placeholder="например, Отправить OTP" onCommit={ name => set({ name }) } />
       </Field>
@@ -82,6 +86,55 @@ export default function ApiCallForm({ call, callRef }: { call: ApiCall; callRef:
         >Перейти к узлу</button>
       </div>
     </div>
+  );
+}
+
+/** Подпись вызова в списке «Заполнить из вызова»: экран, название, метод и URL. */
+function sourceLabel(screenName: string, call: ApiCall): string {
+  const what = [ call.method, call.gatewayUrl ].filter(Boolean).join(' ');
+
+  return `${ screenName || 'Без названия' } · ${ call.name || 'без названия' }${ what ? ` — ${ what }` : '' }`;
+}
+
+/** Вызов уже есть на другом экране — скопировать его данные сюда одним действием (Ctrl/⌘+Z отменит). */
+function CopyFromCall({ call, callRef }: { call: ApiCall; callRef: CallRef }) {
+  const project = useProjectStore(s => s.project);
+
+  const sources = useMemo(() => {
+    const list: Array<{ call: ApiCall; label: string }> = [];
+
+    if (project) {
+      forEachApiCall(project, (other, screen) => {
+        // пустые вызовы копировать нечего
+        if (other.id !== call.id && (other.gatewayUrl || other.serviceUrl || other.bpmnElementId || other.requestJson)) {
+          list.push({ call: other, label: sourceLabel(screen.name, other) });
+        }
+      });
+    }
+
+    return list;
+  }, [ project, call.id ]);
+
+  if (!sources.length) {
+    return null;
+  }
+
+  return (
+    <Field label="Заполнить из вызова" hint="Скопирует метод, URL, сервис, JSON, описание и узел BPMN">
+      <select
+        value=""
+        onChange={ event => {
+          const source = sources.find(item => item.call.id === event.target.value);
+
+          if (source) {
+            fillCallFrom(callRef, source.call);
+          }
+        } }
+      >
+        <option value="">— выберите вызов —</option>
+        { sources.map(item => <option key={ item.call.id } value={ item.call.id }>{ item.label }</option>) }
+      </select>
+    </Field>
   );
 }
 

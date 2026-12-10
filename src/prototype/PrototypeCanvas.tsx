@@ -25,7 +25,17 @@ import Icon from '../app/Icon';
 import { isImageFile } from '../io/images';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
-import { addHotspot, addScreens, clearNavigations, moveScreen, removeHotspot, setHotspotNavigate } from './actions';
+import {
+  addHotspot,
+  addScreens,
+  clearNavigations,
+  copyHotspot,
+  duplicateHotspotInPlace,
+  moveScreen,
+  pasteHotspot,
+  removeHotspot,
+  setHotspotNavigate
+} from './actions';
 import ScreenNode, { SCREEN_TARGET_HANDLE, parseElementHandle, type ScreenFlowNode } from './ScreenNode';
 
 const nodeTypes = { screen: ScreenNode };
@@ -183,8 +193,27 @@ function Canvas() {
     const onKeyDown = (event: KeyboardEvent) => {
       const ui = useUiStore.getState();
 
-      if (ui.activeLayer !== 'prototype' || ui.mode !== 'edit' || ui.dialog ||
-          event.ctrlKey || event.metaKey || event.altKey || isEditable(event.target)) {
+      if (ui.activeLayer !== 'prototype' || ui.mode !== 'edit' || ui.dialog || event.altKey || isEditable(event.target)) {
+        return;
+      }
+
+      if (event.ctrlKey || event.metaKey) {
+        // event.code — чтобы работало и в русской раскладке
+        const key = event.code.startsWith('Key') ? event.code.slice(3).toLowerCase() : '';
+        const selection = ui.selection;
+
+        // выделенный на странице текст копируется как обычно
+        if (key === 'c' && selection?.type === 'hotspot' && !window.getSelection()?.toString()) {
+          event.preventDefault();
+          copyHotspot(selection.screenId, selection.hotspotId);
+        } else if (key === 'v' && selection && ui.clipboard) {
+          event.preventDefault();
+          pasteHotspot(selection.screenId);
+        } else if (key === 'd' && selection?.type === 'hotspot') {
+          event.preventDefault();
+          duplicateHotspotInPlace(selection.screenId, selection.hotspotId);
+        }
+
         return;
       }
 
