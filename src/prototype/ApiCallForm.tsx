@@ -6,6 +6,7 @@ import { useBpmnGraph } from '../bpmn/useBpmnGraph';
 import { formatJson, getJsonError } from '../modeler/sm/util.js';
 import { HTTP_METHODS, type ApiCall, type HttpMethod } from '../model/types';
 import { callRoute, callTitle, type CallNodes } from '../model/callView';
+import { callData } from '../model/project';
 import { forEachApiCall } from '../model/refs';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
@@ -181,12 +182,31 @@ function LegacyCallData({ call, callRef, nodeId }: { call: ApiCall; callRef: Cal
   );
 }
 
-/** Подпись вызова в списке «Заполнить из вызова»: экран, название, метод и URL. */
-function sourceLabel(screenName: string, call: ApiCall, graph: CallNodes): string {
+/** Подпись источника в списке «Заполнить из вызова»: экраны, название, метод и URL. */
+function sourceLabel(screens: string[], call: ApiCall, graph: CallNodes): string {
   const title = callTitle(call, graph);
   const route = callRoute(call, graph);
 
-  return `${ screenName || 'Без названия' } · ${ title || 'без названия' }${ route && route !== title ? ` — ${ route }` : '' }`;
+  return `${ screensLabel(screens) } · ${ title || 'без названия' }${ route && route !== title ? ` — ${ route }` : '' }`;
+}
+
+/** «Вход, Профиль (2)»: экраны по порядку, у повторов — число вызовов. */
+function screensLabel(screens: string[]): string {
+  const counts = new Map<string, number>();
+
+  screens.forEach(name => counts.set(name || 'Без названия', (counts.get(name || 'Без названия') ?? 0) + 1));
+
+  return Array.from(counts, ([ name, count ]) => (count > 1 ? `${ name } (${ count })` : name)).join(', ');
+}
+
+/**
+ * Ключ содержимого вызова: одинаковый у вызовов, копирование из которых даёт один результат.
+ * Ключи сортируются (порядок полей у объектов разный), пустые поля не учитываются (нет поля = '').
+ */
+function callDataKey(call: ApiCall): string {
+  return JSON.stringify(Object.entries(callData(call))
+    .filter(([ , value ]) => value !== undefined && value !== '')
+    .sort(([ a ], [ b ]) => a.localeCompare(b)));
 }
 
 /** Вызов уже есть на другом экране — скопировать его данные сюда одним действием (Ctrl/⌘+Z отменит). */
@@ -195,19 +215,36 @@ function CopyFromCall({ call, callRef }: { call: ApiCall; callRef: CallRef }) {
   const graph = useBpmnGraph();
 
   const sources = useMemo(() => {
-    const list: Array<{ call: ApiCall; label: string }> = [];
+    // вызовы с одинаковыми данными — одна строка: копирование из любого даёт одно и то же
+    const groups = new Map<string, { call: ApiCall; screens: string[] }>();
+    const ownKey = callDataKey(call);
 
     if (project) {
       forEachApiCall(project, (other, screen) => {
         // пустые вызовы копировать нечего
-        if (other.id !== call.id && (other.gatewayUrl || other.serviceUrl || other.bpmnElementId || other.requestJson)) {
-          list.push({ call: other, label: sourceLabel(screen.name, other, graph) });
+        if (other.id === call.id || !(other.gatewayUrl || other.serviceUrl || other.bpmnElementId || other.requestJson)) {
+          return;
+        }
+
+        const key = callDataKey(other);
+
+        // данные уже такие же, как у этого вызова, — копировать нечего
+        if (key === ownKey) {
+          return;
+        }
+
+        const group = groups.get(key);
+
+        if (group) {
+          group.screens.push(screen.name);
+        } else {
+          groups.set(key, { call: other, screens: [ screen.name ] });
         }
       });
     }
 
-    return list;
-  }, [ project, call.id, graph ]);
+    return Array.from(groups.values(), group => ({ call: group.call, label: sourceLabel(group.screens, group.call, graph) }));
+  }, [ project, call, graph ]);
 
   if (!sources.length) {
     return null;
