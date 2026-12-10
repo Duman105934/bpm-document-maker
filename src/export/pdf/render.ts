@@ -134,7 +134,7 @@ export async function exportFlowPdf(input: FlowPdfInput): Promise<Blob> {
         : null;
       const anchorOf = (id: string) => (crop && fragment ? anchorInCrop(fragment.graph.nodes.get(id)?.bounds, crop) : null);
       const doc = input.getNodeDoc(node.id) ?? fallbackDoc(node.name, node.type);
-      const callouts = nodeCallouts(node, doc, graph, plan, anchorOf);
+      const callouts = nodeCallouts(node, doc, graph, plan, anchorOf, id => screens.get(id)?.name);
 
       layouts.push({ section, crop, nodeId: node.id, fragment, pages: layoutSection(callouts, crop ? centerAspect : null, measurer) });
     }

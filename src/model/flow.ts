@@ -3,7 +3,8 @@
  *
  * Обход в глубину от стартового экрана:
  * экран → вызовы при открытии и gateway-зоны (сверху вниз) → узлы схемы
- * по sequenceFlow (сначала внутрь подпроцесса и по граничным событиям) → Cmd/Mobile с экраном → этот экран; затем экраны,
+ * по sequenceFlow (сначала внутрь подпроцесса и по граничным событиям; экран ветки — перед её узлами)
+ * → Cmd/Mobile с экраном → этот экран; затем экраны,
  * на которые ведут переходы navigate. Посещённое не повторяется,
  * недостижимые экраны и узлы уходят в конец с пометкой unreachable.
  */
@@ -90,6 +91,11 @@ export function buildFlowOrder(project: Project, graph: BpmnGraph): FlowItem[] {
       const flow = graph.flows.get(flowId);
 
       if (flow) {
+        // альтернативный экран ветки — сразу за развилкой, до узлов ветки
+        if (flow.screenId) {
+          visitScreen(flow.screenId);
+        }
+
         visitNode(flow.targetRef);
       }
     });
