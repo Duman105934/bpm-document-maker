@@ -1,5 +1,6 @@
 import { describeNode } from '../bpmn/graph';
 import Icon from '../app/Icon';
+import { callMethod, callOwnDescription, callTitle } from '../model/callView';
 import CallNodeData from './CallNodeData';
 import { useBpmnGraph } from '../bpmn/useBpmnGraph';
 import { formatJson } from '../modeler/sm/util.js';
@@ -20,16 +21,18 @@ export default function CallCard() {
   const { call } = view;
   const ui = useUiStore.getState;
   const node = call.bpmnElementId ? graph.nodes.get(call.bpmnElementId) : undefined;
+  // описание узла, а своё описание вызова — только если оно отличается
+  const description = [ node?.description, callOwnDescription(call, graph) ].filter(Boolean).join('\n\n');
 
   return (
     <aside className="call-card" aria-label="Вызов backend">
       <header className="call-card__head">
-        <b>{ call.name || 'Вызов backend' }</b>
+        <b>{ callTitle(call, graph) || 'Вызов backend' }</b>
         <button type="button" className="call-card__close" aria-label="Закрыть" onClick={ () => ui().closeViewCall() }><Icon name="close" size={ 14 } /></button>
       </header>
 
       <div className="call-card__url">
-        <span className="player__method">{ call.method }</span>
+        <span className="player__method">{ callMethod(call, graph) }</span>
         <code>{ call.gatewayUrl || '—' }</code>
       </div>
 
@@ -39,7 +42,7 @@ export default function CallCard() {
         </div>
       ) }
 
-      { call.description && <p className="call-card__description">{ call.description }</p> }
+      { description && <p className="call-card__description">{ description }</p> }
 
       {/* старые проекты: JSON на самом вызове; новые — только в узле схемы */}
       <JsonBlock title="Запрос" value={ call.requestJson } />

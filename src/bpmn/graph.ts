@@ -6,7 +6,7 @@
  */
 
 import { KINDS } from '../modeler/sm/kinds.js';
-import { getKind, getScreenId } from '../modeler/sm/util.js';
+import { getDocumentation, getKind, getScreenId, getSummary } from '../modeler/sm/util.js';
 
 export interface Bounds {
   x: number;
@@ -22,6 +22,10 @@ export interface BpmnGraphNode {
   /** вид sm (cmd, api, …), если задан */
   kind?: string;
   name: string;
+  /** описание узла: краткое (sm:summary), иначе полное (documentation) */
+  description?: string;
+  /** sm:method у API */
+  method?: string;
   /** sm:screen у Cmd / Mobile */
   screenId?: string;
   /** null — у элемента нет фигуры на диаграмме */
@@ -128,6 +132,8 @@ function visitContainer(container: Moddle, graph: BpmnGraph, bounds: Map<string,
       type: element.$type,
       kind: getKind(element),
       name: element.get('name') || '',
+      description: getSummary(element) || getDocumentation(element),
+      method: element.get('sm:method') || undefined,
       screenId: getScreenId(element),
       bounds: bounds.get(element.id) || null,
       outgoing: [],

@@ -18,6 +18,7 @@ import {
 } from '../io/file-io';
 import { clearDraft } from '../io/draft';
 import { isEditable } from './dom';
+import { pruneCallDuplicates } from '../model/callView';
 import { getAssetPaths } from '../model/project';
 import type { ProjectMeta } from '../model/types';
 import { assets } from '../store/assets';
@@ -134,6 +135,8 @@ export async function openProjectFile(file?: File, handle?: unknown) {
     // чтобы сохранение «на место» не записало пустую схему молча
     useProjectStore.setState({ dirty: schemaBroken });
 
+    const pruned = schemaBroken ? 0 : pruneCallDuplicatesInProject();
+
     if (schemaBroken) {
       status('Проект открыт, но схема process.bpmn не читается — открыта пустая схема. Подробности в консоли', 'warning', 0);
       return;
@@ -143,6 +146,8 @@ export async function openProjectFile(file?: File, handle?: unknown) {
 
     if (all.length) {
       reportWarnings('Проект открыт', all);
+    } else if (pruned) {
+      status(`Открыт ${ file.name }. ${ prunedMessage(pruned) }`, 'info', 8000);
     } else {
       status(`Открыт ${ file.name }`, 'success');
     }
@@ -498,3 +503,24 @@ export const exportActions = {
     });
   }
 };
+
+/**
+ * Убрать с вызовов экрана поля, которые повторяют узел API схемы (проекты старых версий).
+ * Вызывается после импорта схемы. Проект становится изменённым: повторы исчезнут из файла после сохранения.
+ * @returns число изменённых вызовов
+ */
+export function pruneCallDuplicatesInProject(): number {
+  let changed = 0;
+
+  useProjectStore.getState().updateProject(project => {
+    changed = pruneCallDuplicates(project, id => bpmnBridge.getCallNodeData(id));
+
+    return changed > 0;
+  });
+
+  return changed;
+}
+
+export function prunedMessage(count: number): string {
+  return `В вызовах (${ count }) убраны данные, которые повторяют узел схемы — сохраните проект`;
+}

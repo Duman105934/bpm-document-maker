@@ -1,5 +1,8 @@
 import { useRef, useState } from 'react';
 
+import { bpmnBridge } from '../bpmn/bpmnBridge';
+import { useBpmnGraph } from '../bpmn/useBpmnGraph';
+import { callRoute, callTitle, type CallNodes } from '../model/callView';
 import type { ApiCall, Hotspot, Project, Screen } from '../model/types';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
@@ -208,6 +211,7 @@ function ScreenInspector({ project, screen }: { project: Project; screen: Screen
 /** Вызовы backend, которые экран делает сам при открытии. */
 function OnOpenCalls({ screen }: { screen: Screen }) {
   const [ expanded, setExpanded ] = useState<string | null>(null);
+  const graph = useBpmnGraph();
 
   return (
     <>
@@ -215,7 +219,7 @@ function OnOpenCalls({ screen }: { screen: Screen }) {
 
       { screen.onOpenCalls.length ? (
         <ul className="call-list">
-          { screen.onOpenCalls.map(call => {
+          { screen.onOpenCalls.map((call, index) => {
             const open = expanded === call.id;
 
             return (
@@ -227,8 +231,8 @@ function OnOpenCalls({ screen }: { screen: Screen }) {
                     aria-expanded={ open }
                     onClick={ () => setExpanded(open ? null : call.id) }
                   >
-                    <span>{ open ? '▾' : '▸' } { call.name || 'Без названия' }</span>
-                    <span className="inspector-list-meta">{ describeCall(call) }</span>
+                    <span>{ open ? '▾' : '▸' } { callTitle(call, graph) || `Вызов ${ index + 1 }` }</span>
+                    <span className="inspector-list-meta">{ describeCall(call, graph) }</span>
                   </button>
                   <button
                     type="button"
@@ -277,8 +281,8 @@ function PasteHotspot({ screenId }: { screenId: string }) {
   );
 }
 
-function describeCall(call: ApiCall): string {
-  return [ call.method, call.gatewayUrl ].filter(Boolean).join(' ') || 'без URL';
+function describeCall(call: ApiCall, graph: CallNodes): string {
+  return callRoute(call, graph) || 'без URL';
 }
 
 // зона ////////////////////
@@ -377,7 +381,7 @@ function describeAction(project: Project, hotspot: Hotspot): string {
     return `→ ${ target ? target.name || 'без названия' : 'экран удалён' }`;
   }
 
-  return `⇄ ${ action.call.name || describeCall(action.call) }`;
+  return `⇄ ${ callTitle(action.call, bpmnBridge.getGraph()) || 'без URL' }`;
 }
 
 /** В вызове есть что терять: что-то кроме названия по умолчанию и метода. */

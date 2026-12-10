@@ -8,8 +8,9 @@
 import emptyXml from '../resources/empty.bpmn?raw';
 
 import { collectElementDoc } from '../modeler/sm/element-doc.js';
-import { getKind, getRequestJson, getResponseJson } from '../modeler/sm/util.js';
+import { getDocumentation, getKind, getRequestJson, getResponseJson, getSummary } from '../modeler/sm/util.js';
 import { setSingleExtension } from '../properties/extension-utils.js';
+import type { ApiNodeData } from '../model/callView';
 import type { ElementDoc } from './ElementInfo';
 import { buildBpmnGraph, emptyGraph, type BpmnGraph } from './graph';
 import { normalizeSmNamespace } from './smNamespace';
@@ -223,6 +224,27 @@ class BpmnBridge {
     }
 
     return { id, ...collectElementDoc(element, this.modeler.get('smProjectBridge')) } as ElementDoc;
+  }
+
+  /** Поля узла для сравнения со старыми полями вызова (роутинг и JSON — только у API); null — узла нет. */
+  getCallNodeData(id: string): ApiNodeData | null {
+    const element = id && this.modeler ? this.modeler.get('elementRegistry').get(id) : null;
+
+    if (!element?.businessObject) {
+      return null;
+    }
+
+    const bo = element.businessObject;
+
+    return {
+      name: bo.get('name') || '',
+      description: getSummary(bo) || getDocumentation(bo),
+      method: bo.get('sm:method') || '',
+      controller: bo.get('sm:controller') || '',
+      endpoint: bo.get('sm:endpoint') || '',
+      requestJson: getRequestJson(bo),
+      responseJson: getResponseJson(bo)
+    };
   }
 
   /**

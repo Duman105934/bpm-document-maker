@@ -4,6 +4,7 @@
  */
 
 import type { BpmnGraph, BpmnGraphNode } from '../../bpmn/graph';
+import { callMethod, callOwnDescription, callTitle } from '../../model/callView';
 import { sortHotspots } from '../../model/flow';
 import type { ApiCall, Project, Screen } from '../../model/types';
 import { isGateway, isSubProcess, sectionKey, type DocumentPlan } from './plan';
@@ -105,20 +106,26 @@ export function screenCallouts(screen: Screen, project: Project, graph: BpmnGrap
 export function callBlocks(call: ApiCall, graph: BpmnGraph, plan: DocumentPlan): Block[] {
   const blocks: Block[] = [];
 
-  if (call.name) {
-    blocks.push({ kind: 'text', text: call.name, style: 'label' });
+  const title = callTitle(call, graph);
+  const method = callMethod(call, graph);
+
+  if (title) {
+    blocks.push({ kind: 'text', text: title, style: 'label' });
   }
 
-  if (call.gatewayUrl || call.method) {
-    blocks.push({ kind: 'mono', text: `${ call.method } ${ call.gatewayUrl || '—' }` });
+  if (call.gatewayUrl || method) {
+    blocks.push({ kind: 'mono', text: `${ method || '—' } ${ call.gatewayUrl || '—' }` });
   }
 
   if (call.service || call.serviceUrl) {
     blocks.push({ kind: 'text', text: `роутинг: ${ call.service || '—' } -> ${ call.serviceUrl || '—' }` });
   }
 
-  if (call.description) {
-    blocks.push({ kind: 'text', text: call.description, style: 'muted' });
+  // описание узла — на странице узла; здесь только своё описание вызова, если оно отличается
+  const description = callOwnDescription(call, graph);
+
+  if (description) {
+    blocks.push({ kind: 'text', text: description, style: 'muted' });
   }
 
   if (call.requestJson.trim()) {

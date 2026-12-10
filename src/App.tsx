@@ -16,7 +16,7 @@ import './app/walkHost';
 import CallCard from './prototype/CallCard';
 import { useDraftAutosave } from './app/useDraftAutosave';
 import { useGlobalShortcuts, useFileDrop } from './app/useGlobalEvents';
-import { openProjectFile } from './app/actions';
+import { openProjectFile, prunedMessage, pruneCallDuplicatesInProject } from './app/actions';
 import { loadDraft } from './io/draft';
 import { getAssetPaths, validateProject } from './model/project';
 import { assets } from './store/assets';
@@ -84,6 +84,9 @@ export default function App() {
 
         useProjectStore.setState({ dirty });
 
+        // черновик мог остаться от прежней версии, где вызов повторял данные узла
+        const pruned = problems.length ? 0 : pruneCallDuplicatesInProject();
+
         if (warnings.length) {
           console.warn('Черновик', warnings);
         }
@@ -93,7 +96,9 @@ export default function App() {
             `Черновик восстановлен с ошибками: ${ problems.join('; ') }. Подробности в консоли`, 'warning', 0
           );
         } else {
-          useUiStore.getState().showStatus('Восстановлен черновик из прошлой сессии', 'info', 6000);
+          useUiStore.getState().showStatus(
+            `Восстановлен черновик из прошлой сессии${ pruned ? `. ${ prunedMessage(pruned) }` : '' }`, 'info', pruned ? 8000 : 6000
+          );
         }
       } catch (error) {
         console.error('Не удалось восстановить черновик', error);

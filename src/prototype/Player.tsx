@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent } from 'react';
 
+import { bpmnBridge } from '../bpmn/bpmnBridge';
 import { tokenWalk } from '../bpmn/tokenWalk';
 
+import { callMethod, callRoute, callTitle } from '../model/callView';
 import type { ApiCall, Hotspot, Screen } from '../model/types';
 import { assets } from '../store/assets';
 import { useProjectStore } from '../store/projectStore';
@@ -54,6 +56,9 @@ export default function Player() {
 }
 
 function PlayerScreen({ screen }: { screen: Screen }) {
+  // схема в просмотре не меняется: граф редактора актуален
+  const graph = bpmnBridge.getGraph();
+
   const [ flash, setFlash ] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const url = assets.getUrl(screen.asset.path);
@@ -153,8 +158,8 @@ function PlayerScreen({ screen }: { screen: Screen }) {
               { screen.onOpenCalls.map(call => (
                 <li key={ call.id }>
                   <button type="button" onClick={ () => onCall(call) }>
-                    <span className="player__method">{ call.method }</span>
-                    { call.name || call.gatewayUrl || 'Вызов без названия' }
+                    <span className="player__method">{ callMethod(call, graph) }</span>
+                    { callTitle(call, graph) || call.gatewayUrl || 'Вызов без названия' }
                   </button>
                 </li>
               )) }
@@ -177,7 +182,9 @@ function hotspotTitle(hotspot: Hotspot): string {
   }
 
   if (action?.type === 'gateway') {
-    return `${ name }: ${ action.call.method } ${ action.call.gatewayUrl || action.call.name }`;
+    const graph = bpmnBridge.getGraph();
+
+    return `${ name }: ${ callRoute(action.call, graph) || callTitle(action.call, graph) }`;
   }
 
   return `${ name } (без действия)`;
