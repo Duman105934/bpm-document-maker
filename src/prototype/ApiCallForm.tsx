@@ -190,7 +190,7 @@ function sourceLabel(screens: string[], call: ApiCall, graph: CallNodes): string
   return `${ screensLabel(screens) } · ${ title || 'без названия' }${ route && route !== title ? ` — ${ route }` : '' }`;
 }
 
-/** «Мой банк, Главная (2)»: экраны по порядку, у повторов — число вызовов. */
+/** «Вход, Профиль (2)»: экраны по порядку, у повторов — число вызовов. */
 function screensLabel(screens: string[]): string {
   const counts = new Map<string, number>();
 
@@ -199,9 +199,14 @@ function screensLabel(screens: string[]): string {
   return Array.from(counts, ([ name, count ]) => (count > 1 ? `${ name } (${ count })` : name)).join(', ');
 }
 
-/** Ключ содержимого вызова: одинаковый у вызовов, копирование из которых даёт один результат. */
+/**
+ * Ключ содержимого вызова: одинаковый у вызовов, копирование из которых даёт один результат.
+ * Ключи сортируются (порядок полей у объектов разный), пустые поля не учитываются (нет поля = '').
+ */
 function callDataKey(call: ApiCall): string {
-  return JSON.stringify(callData(call));
+  return JSON.stringify(Object.entries(callData(call))
+    .filter(([ , value ]) => value !== undefined && value !== '')
+    .sort(([ a ], [ b ]) => a.localeCompare(b)));
 }
 
 /** Вызов уже есть на другом экране — скопировать его данные сюда одним действием (Ctrl/⌘+Z отменит). */
