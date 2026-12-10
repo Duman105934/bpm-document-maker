@@ -154,7 +154,9 @@ export function nodeCallouts(
   doc: NodeDoc,
   graph: BpmnGraph,
   plan: DocumentPlan,
-  anchorOf: (id: string) => Point | null
+  anchorOf: (id: string) => Point | null,
+  /** название экрана прототипа; undefined — экрана нет */
+  screenName: (id: string) => string | undefined = () => undefined
 ): Callout[] {
   const anchor = anchorOf(node.id);
   const result: Callout[] = [];
@@ -211,6 +213,16 @@ export function nodeCallouts(
         text: `${ label } -> «${ target.name || target.id }»`,
         target: plan.keys.has(key) ? key : undefined
       });
+
+      // альтернативный экран ветки
+      if (flow.screenId) {
+        const name = screenName(flow.screenId);
+        const screenKey = sectionKey('screen', flow.screenId);
+
+        main.push(name === undefined
+          ? { kind: 'text', text: `   экран удалён (${ flow.screenId })`, style: 'muted' }
+          : { kind: 'link', text: `   -> экран «${ name || flow.screenId }»`, target: plan.keys.has(screenKey) ? screenKey : undefined });
+      }
     });
   }
 

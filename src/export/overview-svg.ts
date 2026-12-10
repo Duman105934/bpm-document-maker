@@ -339,6 +339,20 @@ export function buildOverviewSvg(input: OverviewInput): string {
     }
   });
 
+  // ветка развилки с альтернативным экраном: связь от узла-источника ветки к экрану
+  graph.flows.forEach(flow => {
+    const target = flow.screenId ? placed.get(flow.screenId) : undefined;
+
+    if (target && graph.nodes.has(flow.sourceRef)) {
+      specs.push({
+        kind: 'screen',
+        nodeId: flow.sourceRef,
+        screenPoint: { x: target.x + target.w / 2 - 12, y: target.y + target.h },
+        title: `${ flow.name || flow.trigger || flow.id } → ${ target.screen.name }`
+      });
+    }
+  });
+
   // концы у верхней грани узла: k-я связь узла сдвигается по X, чтобы номера не накладывались
   const perNode = new Map<string, number>();
   const slot = new Map<LinkSpec, number>();
