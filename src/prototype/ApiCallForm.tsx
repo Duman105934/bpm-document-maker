@@ -122,7 +122,9 @@ function LegacyCallData({ call, callRef, nodeId }: { call: ApiCall; callRef: Cal
 
     if (result.kept.length) {
       // в узле уже другие значения: ничего не теряем, поля экрана остаются для сверки
-      ui.showStatus(`В узле уже заполнено: ${ result.kept.join(', ') }. Сверьте и очистите поля экрана вручную`, 'warning');
+      const moved = result.moved.length ? `Перенесено: ${ result.moved.join(', ') }. ` : '';
+
+      ui.showStatus(`${ moved }В узле уже другое: ${ result.kept.join(', ') } — сверьте и очистите поля экрана вручную`, 'warning');
 
       return;
     }
@@ -188,7 +190,7 @@ function CopyFromCall({ call, callRef }: { call: ApiCall; callRef: CallRef }) {
   }
 
   return (
-    <Field label="Заполнить из вызова" hint="Скопирует метод, URL, описание и узел BPMN">
+    <Field label="Заполнить из вызова" hint="Скопирует метод, URL, описание и узел BPMN (и поля из старой версии, если они есть)">
       <select
         value=""
         onChange={ event => {
