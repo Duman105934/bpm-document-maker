@@ -230,9 +230,9 @@ export function clearNavigations(refs: Array<{ screenId: string; hotspotId: stri
 }
 
 /**
- * Копия зоны вместе с действием (вызов — с новым id).
- * Без targetScreenId — на том же экране со сдвигом, иначе — на то же место другого экрана.
- * @returns id новой зоны или null, если зоны или экрана нет
+ * Копия зоны вместе с действием (вызов — с новым id) на экран targetScreenId.
+ * Если это экран источника (sourceScreenId) — со сдвигом, иначе — на то же место.
+ * @returns id новой зоны или null, если экрана нет
  */
 export function duplicateHotspot(source: Hotspot, targetScreenId: string, sourceScreenId?: string): string | null {
   const project = useProjectStore.getState().project;
