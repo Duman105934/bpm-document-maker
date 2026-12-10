@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   Background,
   BackgroundVariant,
@@ -11,7 +11,6 @@ import {
   applyNodeChanges,
   useReactFlow,
   type Connection,
-  type Edge,
   type EdgeChange,
   type IsValidConnection,
   type NodeChange,
@@ -23,6 +22,7 @@ import '@xyflow/react/dist/style.css';
 import { isEditable } from '../app/dom';
 import Icon from '../app/Icon';
 import { isImageFile } from '../io/images';
+import { displayHeight } from '../model/geometry';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 import {
@@ -32,15 +32,18 @@ import {
   copyHotspot,
   duplicateHotspotInPlace,
   moveScreen,
+  moveScreens,
   pasteHotspot,
   removeHotspot,
   setHotspotNavigate
 } from './actions';
 import { snapBox, type Box, type Gap, type Guide } from './guides';
+import NavigateEdge, { type NavigateFlowEdge } from './NavigateEdge';
 import ScreenNode, { SCREEN_TARGET_HANDLE, parseElementHandle, type ScreenFlowNode } from './ScreenNode';
 import SnapGuides from './SnapGuides';
 
 const nodeTypes = { screen: ScreenNode };
+const edgeTypes = { navigate: NavigateEdge };
 
 const EDGE_COLOR = '#2D5BE3';
 const DELETE_KEYS = [ 'Delete', 'Backspace' ];
@@ -60,7 +63,7 @@ function nodeBox(node: ScreenFlowNode, position = node.position): Box | null {
   return w && h ? { x: position.x, y: position.y, w, h } : null;
 }
 
-type HotspotEdge = Edge<{ screenId: string; hotspotId: string }>;
+type HotspotEdge = NavigateFlowEdge;
 
 export default function PrototypeCanvas() {
   return (
@@ -74,6 +77,7 @@ function Canvas() {
   const screens = useProjectStore(s => s.project!.screens);
   const startScreenId = useProjectStore(s => s.project!.startScreenId);
   const selection = useUiStore(s => s.selection);
+  const screenGroup = useUiStore(s => s.screenGroup);
   const tool = useUiStore(s => s.tool);
   const { fitView, getZoom, screenToFlowPosition } = useReactFlow();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -95,11 +99,11 @@ function Canvas() {
           position: old?.dragging ? old.position : screen.position,
           dragHandle: '.screen-node__header, .screen-node__image',
           data: { screen, isStart: screen.id === startScreenId },
-          selected: selection?.screenId === screen.id
+          selected: selection?.screenId === screen.id || screenGroup.includes(screen.id)
         };
       });
     });
-  }, [ screens, startScreenId, selection ]);
+  }, [ screens, startScreenId, selection, screenGroup ]);
 
   const nodesRef = useRef(nodes);
 
@@ -137,6 +141,52 @@ function Canvas() {
     }
   }, [ getZoom ]);
 
+  // рамка выбора: Shift + протянуть по пустому месту; экран попадает в группу, если рамка его задела
+  const [ marquee, setMarquee ] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const marqueeBase = useRef<string[]>([]);
+
+  const onMarqueeDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+
+    if (!editable || !event.shiftKey || event.button !== 0 || !target.classList.contains('react-flow__pane')) {
+      return;
+    }
+
+    // иначе react-flow начал бы двигать холст
+    event.stopPropagation();
+    event.preventDefault();
+    target.setPointerCapture?.(event.pointerId);
+
+    const ui = useUiStore.getState();
+
+    marqueeBase.current = ui.screenGroup.length
+      ? ui.screenGroup
+      : ui.selection?.type === 'screen' ? [ ui.selection.screenId ] : [];
+    setMarquee({ x0: event.clientX, y0: event.clientY, x1: event.clientX, y1: event.clientY });
+  };
+
+  const onMarqueeMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!marquee) {
+      return;
+    }
+
+    const next = { ...marquee, x1: event.clientX, y1: event.clientY };
+    const a = screenToFlowPosition({ x: Math.min(next.x0, next.x1), y: Math.min(next.y0, next.y1) });
+    const b = screenToFlowPosition({ x: Math.max(next.x0, next.x1), y: Math.max(next.y0, next.y1) });
+    const hit = nodesRef.current
+      .filter(node => {
+        const box = nodeBox(node);
+
+        return box && box.x < b.x && box.x + box.w > a.x && box.y < b.y && box.y + box.h > a.y;
+      })
+      .map(node => node.id);
+
+    setMarquee(next);
+    useUiStore.getState().selectScreens([ ...marqueeBase.current, ...hit ]);
+  };
+
+  const onMarqueeUp = () => setMarquee(null);
+
   // стрелки: из зон с переходом; выделение стрелок — локальное
   const [ selectedEdges, setSelectedEdges ] = useState<Set<string>>(() => new Set());
 
@@ -154,6 +204,7 @@ function Canvas() {
 
       return [ {
         id,
+        type: 'navigate' as const,
         source: screen.id,
         sourceHandle: hotspot.id,
         target: action.targetScreenId,
@@ -161,7 +212,12 @@ function Canvas() {
         selected: selectedEdges.has(id),
         markerEnd: { type: MarkerType.ArrowClosed, color: EDGE_COLOR, width: 18, height: 18 },
         style: { stroke: EDGE_COLOR, strokeWidth: 2 },
-        data: { screenId: screen.id, hotspotId: hotspot.id }
+        data: {
+          screenId: screen.id,
+          hotspotId: hotspot.id,
+          rect: hotspot.rect,
+          bodyHeight: displayHeight(screen.displayWidth, screen.asset)
+        }
       } ];
     }));
   }, [ screens, selectedEdges ]);
@@ -182,12 +238,12 @@ function Canvas() {
     });
   }, []);
 
-  // выбор экрана или зоны снимает выделение стрелок
+  // выбор экрана, зоны или группы снимает выделение стрелок
   useEffect(() => {
-    if (selection) {
+    if (selection || screenGroup.length) {
       setSelectedEdges(prev => prev.size ? new Set() : prev);
     }
-  }, [ selection ]);
+  }, [ selection, screenGroup ]);
 
   const isValidConnection = useCallback<IsValidConnection>(connection =>
     !!connection.sourceHandle && connection.target !== connection.source, []);
@@ -226,7 +282,7 @@ function Canvas() {
   const editable = useUiStore(s => s.mode === 'edit' && s.activeLayer === 'prototype');
 
   const onEdgesDelete = useCallback((deleted: HotspotEdge[]) => {
-    clearNavigations(deleted.flatMap(edge => edge.data ? [ edge.data ] : []));
+    clearNavigations(deleted.flatMap(edge => edge.data ? [ { screenId: edge.data.screenId, hotspotId: edge.data.hotspotId } ] : []));
     setSelectedEdges(new Set());
   }, []);
 
@@ -245,7 +301,10 @@ function Canvas() {
         const selection = ui.selection;
 
         // выделенный на странице текст копируется как обычно
-        if (key === 'c' && selection?.type === 'hotspot' && !window.getSelection()?.toString()) {
+        if (key === 'a') {
+          event.preventDefault();
+          ui.selectScreens(useProjectStore.getState().project?.screens.map(screen => screen.id) ?? []);
+        } else if (key === 'c' && selection?.type === 'hotspot' && !window.getSelection()?.toString()) {
           event.preventDefault();
           copyHotspot(selection.screenId, selection.hotspotId);
         } else if (key === 'v' && selection && ui.clipboard) {
@@ -265,7 +324,7 @@ function Canvas() {
       } else if (event.key === 'Escape') {
         if (ui.tool !== 'select') {
           ui.setTool('select');
-        } else {
+        } else if (ui.selection || ui.screenGroup.length) {
           ui.select(null);
         }
       } else if ((event.key === 'Delete' || event.key === 'Backspace') && ui.selection?.type === 'hotspot') {
@@ -328,20 +387,57 @@ function Canvas() {
   const pickFiles = () => fileInput.current?.click();
 
   return (
-    <div className={ `prototype-canvas ${ tool === 'hotspot' ? 'prototype-canvas--draw' : '' }` } data-own-drop onDragOver={ onDragOver } onDrop={ onDrop }>
+    <div
+      className={ `prototype-canvas ${ tool === 'hotspot' ? 'prototype-canvas--draw' : '' }` }
+      data-own-drop
+      onDragOver={ onDragOver }
+      onDrop={ onDrop }
+      onPointerDownCapture={ onMarqueeDown }
+      onPointerMove={ onMarqueeMove }
+      onPointerUp={ onMarqueeUp }
+      onPointerCancel={ onMarqueeUp }
+    >
       <ReactFlow<ScreenFlowNode, HotspotEdge>
         nodes={ nodes }
         edges={ edges }
         nodeTypes={ nodeTypes }
+        edgeTypes={ edgeTypes }
         onNodesChange={ onNodesChange }
         onEdgesChange={ onEdgesChange }
-        onNodeClick={ (_, node) => useUiStore.getState().select({ type: 'screen', screenId: node.id }) }
-        onNodeDragStart={ (_, node) => useUiStore.getState().select({ type: 'screen', screenId: node.id }) }
-        onNodeDragStop={ (_, node) => {
+        onNodeClick={ (event, node) => {
+          const ui = useUiStore.getState();
+
+          if (event.shiftKey || event.metaKey || event.ctrlKey) {
+            // Shift / Ctrl / ⌘ + клик — добавить экран в группу или убрать из неё
+            const current = ui.screenGroup.length
+              ? ui.screenGroup
+              : ui.selection?.type === 'screen' ? [ ui.selection.screenId ] : [];
+
+            ui.selectScreens(current.includes(node.id) ? current.filter(id => id !== node.id) : [ ...current, node.id ]);
+            return;
+          }
+
+          ui.select({ type: 'screen', screenId: node.id });
+        } }
+        onNodeDragStart={ (event, node) => {
+          const ui = useUiStore.getState();
+
+          // экран из группы тянет за собой всю группу; клик с модификатором обработает onNodeClick
+          if (!ui.screenGroup.includes(node.id) && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
+            ui.select({ type: 'screen', screenId: node.id });
+          }
+        } }
+        onNodeDragStop={ (_, node, dragged) => {
+          setSnap(NO_SNAP);
+
+          if (dragged.length > 1) {
+            moveScreens(dragged.map(n => ({ id: n.id, position: n.position })));
+            return;
+          }
+
           // позиция после прилипания — в своих узлах
           const snapped = nodesRef.current.find(n => n.id === node.id)?.position ?? node.position;
 
-          setSnap(NO_SNAP);
           moveScreen(node.id, snapped);
         } }
         onEdgeClick={ () => useUiStore.getState().select(null) }
@@ -409,6 +505,18 @@ function Canvas() {
           </Panel>
         ) }
       </ReactFlow>
+
+      { marquee && (
+        <div
+          className="prototype-marquee"
+          style={ {
+            left: Math.min(marquee.x0, marquee.x1),
+            top: Math.min(marquee.y0, marquee.y1),
+            width: Math.abs(marquee.x1 - marquee.x0),
+            height: Math.abs(marquee.y1 - marquee.y0)
+          } }
+        />
+      ) }
 
       { !screens.length && (
         <div className="prototype-empty-hint">

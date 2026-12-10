@@ -64,7 +64,7 @@ export async function createNewProject(meta: Partial<ProjectMeta>, cover?: { pat
   }
 
   useProjectStore.getState().newProject(meta);
-  useUiStore.setState({ activeLayer: 'prototype', mode: 'edit', selection: null });
+  useUiStore.setState({ activeLayer: 'prototype', mode: 'edit', selection: null, screenGroup: [] });
 
   try {
     await bpmnBridge.importXml(emptyXml);
@@ -117,7 +117,7 @@ export async function openProjectFile(file?: File, handle?: unknown) {
 
     assets.replaceAll(loaded);
     useProjectStore.getState().loadProject(project, { fileName: file.name, fileHandle: handle ?? null });
-    useUiStore.setState({ activeLayer: 'prototype', mode: 'edit', selection: null });
+    useUiStore.setState({ activeLayer: 'prototype', mode: 'edit', selection: null, screenGroup: [] });
 
     if (!editorReady) {
       // проекта не было — редактор схемы создаётся только сейчас, импорт ждёт его

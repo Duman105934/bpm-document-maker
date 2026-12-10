@@ -20,6 +20,8 @@ export interface UiState {
   activeLayer: Layer;
   mode: Mode;
   selection: Selection;
+  /** несколько выбранных экранов (Shift+клик, рамка с Shift, Ctrl/⌘+A); при выборе — selection = null */
+  screenGroup: string[];
   tool: PrototypeTool;
   propertiesVisible: boolean;
   status: { message: string; type: StatusType } | null;
@@ -42,6 +44,8 @@ export interface UiState {
   setLayer(layer: Layer): void;
   setMode(mode: Mode): void;
   select(selection: Selection): void;
+  /** Выбрать экраны группой; один экран — обычный выбор экрана. */
+  selectScreens(screenIds: string[]): void;
   setTool(tool: PrototypeTool): void;
   toggleProperties(): void;
   openDialog(dialog: UiState['dialog']): void;
@@ -69,6 +73,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   activeLayer: 'prototype',
   mode: 'edit',
   selection: null,
+  screenGroup: [],
   tool: 'select',
   propertiesVisible: true,
   status: null,
@@ -90,7 +95,15 @@ export const useUiStore = create<UiState>()((set, get) => ({
   },
 
   select(selection) {
-    set({ selection });
+    set({ selection, screenGroup: [] });
+  },
+
+  selectScreens(screenIds) {
+    const ids = [ ...new Set(screenIds) ];
+
+    set(ids.length > 1
+      ? { selection: null, screenGroup: ids }
+      : { selection: ids.length ? { type: 'screen', screenId: ids[0] } : null, screenGroup: [] });
   },
 
   setTool(tool) {
@@ -139,6 +152,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
     set(state => ({
       activeLayer: 'prototype',
       tool: 'select',
+      screenGroup: [],
       selection: hotspotId ? { type: 'hotspot', screenId, hotspotId } : { type: 'screen', screenId },
       focusScreen: { screenId, nonce: (state.focusScreen?.nonce ?? 0) + 1 }
     }));

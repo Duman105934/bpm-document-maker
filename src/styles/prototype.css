@@ -794,3 +794,12 @@
   pointer-events: none;
   z-index: 11;
 }
+
+/* рамка выбора экранов (Shift + протянуть) */
+.prototype-marquee {
+  position: fixed;
+  z-index: 20;
+  border: 1px solid var(--accent);
+  background: rgba(45, 91, 227, 0.08);
+  pointer-events: none;
+}
