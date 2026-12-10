@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   Background,
   BackgroundVariant,
@@ -112,21 +112,7 @@ function Canvas() {
   // направляющие при перетаскивании одного экрана: края и центры прилипают к другим экранам
   const [ snap, setSnap ] = useState(NO_SNAP);
 
-  // рамка выбора (Shift + протянуть по пустому месту): выбор узлов принимаем только от неё
-  const boxSelecting = useRef<Set<string> | null>(null);
-
   const onNodesChange = useCallback((changes: NodeChange<ScreenFlowNode>[]) => {
-    const box = boxSelecting.current;
-
-    if (box) {
-      const select = changes.filter(change => change.type === 'select');
-
-      if (select.length) {
-        select.forEach(change => change.selected ? box.add(change.id) : box.delete(change.id));
-        useUiStore.getState().selectScreens([ ...box ]);
-      }
-    }
-
     const local = changes.filter(change => LOCAL_NODE_CHANGES.has(change.type));
     const dragged = local.filter(change => change.type === 'position' && change.dragging && change.position);
 
@@ -154,6 +140,52 @@ function Canvas() {
       setNodes(nds => applyNodeChanges(local, nds));
     }
   }, [ getZoom ]);
+
+  // рамка выбора: Shift + протянуть по пустому месту; экран попадает в группу, если рамка его задела
+  const [ marquee, setMarquee ] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const marqueeBase = useRef<string[]>([]);
+
+  const onMarqueeDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+
+    if (!editable || !event.shiftKey || event.button !== 0 || !target.classList.contains('react-flow__pane')) {
+      return;
+    }
+
+    // иначе react-flow начал бы двигать холст
+    event.stopPropagation();
+    event.preventDefault();
+    target.setPointerCapture?.(event.pointerId);
+
+    const ui = useUiStore.getState();
+
+    marqueeBase.current = ui.screenGroup.length
+      ? ui.screenGroup
+      : ui.selection?.type === 'screen' ? [ ui.selection.screenId ] : [];
+    setMarquee({ x0: event.clientX, y0: event.clientY, x1: event.clientX, y1: event.clientY });
+  };
+
+  const onMarqueeMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!marquee) {
+      return;
+    }
+
+    const next = { ...marquee, x1: event.clientX, y1: event.clientY };
+    const a = screenToFlowPosition({ x: Math.min(next.x0, next.x1), y: Math.min(next.y0, next.y1) });
+    const b = screenToFlowPosition({ x: Math.max(next.x0, next.x1), y: Math.max(next.y0, next.y1) });
+    const hit = nodesRef.current
+      .filter(node => {
+        const box = nodeBox(node);
+
+        return box && box.x < b.x && box.x + box.w > a.x && box.y < b.y && box.y + box.h > a.y;
+      })
+      .map(node => node.id);
+
+    setMarquee(next);
+    useUiStore.getState().selectScreens([ ...marqueeBase.current, ...hit ]);
+  };
+
+  const onMarqueeUp = () => setMarquee(null);
 
   // стрелки: из зон с переходом; выделение стрелок — локальное
   const [ selectedEdges, setSelectedEdges ] = useState<Set<string>>(() => new Set());
@@ -193,8 +225,7 @@ function Canvas() {
   const onEdgesChange = useCallback((changes: EdgeChange<HotspotEdge>[]) => {
     const select = changes.filter(change => change.type === 'select');
 
-    // рамка выделяет и стрелки между экранами — Delete удалил бы переходы
-    if (!select.length || boxSelecting.current) {
+    if (!select.length) {
       return;
     }
 
@@ -356,7 +387,16 @@ function Canvas() {
   const pickFiles = () => fileInput.current?.click();
 
   return (
-    <div className={ `prototype-canvas ${ tool === 'hotspot' ? 'prototype-canvas--draw' : '' }` } data-own-drop onDragOver={ onDragOver } onDrop={ onDrop }>
+    <div
+      className={ `prototype-canvas ${ tool === 'hotspot' ? 'prototype-canvas--draw' : '' }` }
+      data-own-drop
+      onDragOver={ onDragOver }
+      onDrop={ onDrop }
+      onPointerDownCapture={ onMarqueeDown }
+      onPointerMove={ onMarqueeMove }
+      onPointerUp={ onMarqueeUp }
+      onPointerCancel={ onMarqueeUp }
+    >
       <ReactFlow<ScreenFlowNode, HotspotEdge>
         nodes={ nodes }
         edges={ edges }
@@ -400,16 +440,6 @@ function Canvas() {
 
           moveScreen(node.id, snapped);
         } }
-        onSelectionStart={ () => {
-          const ui = useUiStore.getState();
-
-          boxSelecting.current = new Set(ui.screenGroup.length
-            ? ui.screenGroup
-            : ui.selection?.type === 'screen' ? [ ui.selection.screenId ] : []);
-        } }
-        onSelectionEnd={ () => {
-          boxSelecting.current = null;
-        } }
         onEdgeClick={ () => useUiStore.getState().select(null) }
         onPaneClick={ () => useUiStore.getState().select(null) }
         onConnect={ onConnect }
@@ -421,8 +451,7 @@ function Canvas() {
         // клавиатура react-flow слушает document: на скрытом слое и в просмотре — выключить
         deleteKeyCode={ editable ? DELETE_KEYS : null }
         multiSelectionKeyCode={ null }
-        // Shift + протянуть по пустому месту — рамка выбора экранов
-        selectionKeyCode={ editable ? 'Shift' : null }
+        selectionKeyCode={ null }
         nodesConnectable
         connectionRadius={ 30 }
         connectionLineStyle={ { stroke: EDGE_COLOR, strokeWidth: 2 } }
@@ -476,6 +505,18 @@ function Canvas() {
           </Panel>
         ) }
       </ReactFlow>
+
+      { marquee && (
+        <div
+          className="prototype-marquee"
+          style={ {
+            left: Math.min(marquee.x0, marquee.x1),
+            top: Math.min(marquee.y0, marquee.y1),
+            width: Math.abs(marquee.x1 - marquee.x0),
+            height: Math.abs(marquee.y1 - marquee.y0)
+          } }
+        />
+      ) }
 
       { !screens.length && (
         <div className="prototype-empty-hint">
