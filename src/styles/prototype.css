@@ -760,3 +760,12 @@
   background: var(--red-soft);
   color: var(--red);
 }
+
+.call-list__duplicate {
+  font-size: 14px;
+}
+
+.call-list__duplicate:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}

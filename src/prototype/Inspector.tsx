@@ -5,6 +5,10 @@ import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 import {
   addOnOpenCall,
+  copyHotspot,
+  duplicateHotspotInPlace,
+  duplicateOnOpenCall,
+  pasteHotspot,
   removeHotspot,
   removeOnOpenCall,
   removeScreen,
@@ -164,6 +168,8 @@ function ScreenInspector({ project, screen }: { project: Project; screen: Screen
         </ul>
       ) : <p className="inspector-hint">Наведите на элемент экрана и потяните «+» или включите «Зона» (R).</p> }
 
+      <PasteHotspot screenId={ screen.id } />
+
       <OnOpenCalls screen={ screen } />
     </>
   );
@@ -196,6 +202,13 @@ function OnOpenCalls({ screen }: { screen: Screen }) {
                   </button>
                   <button
                     type="button"
+                    className="call-list__remove call-list__duplicate"
+                    title="Дублировать вызов"
+                    aria-label="Дублировать вызов"
+                    onClick={ () => setExpanded(duplicateOnOpenCall(screen.id, call.id)) }
+                  >⧉</button>
+                  <button
+                    type="button"
                     className="call-list__remove"
                     title="Удалить вызов"
                     aria-label="Удалить вызов"
@@ -214,6 +227,23 @@ function OnOpenCalls({ screen }: { screen: Screen }) {
         <button type="button" onClick={ () => setExpanded(addOnOpenCall(screen.id)) }>Добавить вызов</button>
       </div>
     </>
+  );
+}
+
+/** Вставить скопированную зону (с действием и вызовом) на этот экран. */
+function PasteHotspot({ screenId }: { screenId: string }) {
+  const clipboard = useUiStore(s => s.clipboard);
+
+  if (!clipboard) {
+    return null;
+  }
+
+  return (
+    <div className="inspector-actions">
+      <button type="button" title="Ctrl/⌘+V" onClick={ () => pasteHotspot(screenId) }>
+        Вставить зону «{ clipboard.hotspot.name || 'Без названия' }»
+      </button>
+    </div>
   );
 }
 
@@ -292,6 +322,12 @@ function HotspotInspector({ project, screen, hotspot }: { project: Project; scre
       ) }
 
       <div className="inspector-actions">
+        <button type="button" title="Копия зоны на этом экране (Ctrl/⌘+D)" onClick={ () => duplicateHotspotInPlace(screen.id, hotspot.id) }>
+          Дублировать
+        </button>
+        <button type="button" title="Скопировать зону, чтобы вставить на другой экран (Ctrl/⌘+C, затем Ctrl/⌘+V)" onClick={ () => copyHotspot(screen.id, hotspot.id) }>
+          Копировать
+        </button>
         <button type="button" className="danger" onClick={ () => removeHotspot(screen.id, hotspot.id) }>Удалить зону</button>
       </div>
     </>

@@ -8,7 +8,7 @@
 import { invalidateDraftAsset } from '../io/draft';
 import { isImageFile, nameFromFile, readImageFile } from '../io/images';
 import { bpmnBridge, type PickResult } from '../bpmn/bpmnBridge';
-import { DEFAULT_DISPLAY_WIDTH, createApiCall, extForMime, newId } from '../model/project';
+import { DEFAULT_DISPLAY_WIDTH, callData, cloneApiCall, cloneHotspot, createApiCall, extForMime, newId } from '../model/project';
 import { deleteHotspot, deleteScreen } from '../model/refs';
 import type { ApiCall, Hotspot, Project, Rect, Screen } from '../model/types';
 import { assets } from '../store/assets';
@@ -229,6 +229,72 @@ export function clearNavigations(refs: Array<{ screenId: string; hotspotId: stri
   });
 }
 
+/**
+ * Копия зоны вместе с действием (вызов — с новым id).
+ * Без targetScreenId — на том же экране со сдвигом, иначе — на то же место другого экрана.
+ * @returns id новой зоны или null, если зоны или экрана нет
+ */
+export function duplicateHotspot(source: Hotspot, targetScreenId: string, sourceScreenId?: string): string | null {
+  const project = useProjectStore.getState().project;
+  const target = project && findScreen(project, targetScreenId);
+
+  if (!target) {
+    return null;
+  }
+
+  const sameScreen = sourceScreenId === targetScreenId;
+  const copy = cloneHotspot(source, { offset: sameScreen, name: sameScreen ? `${ source.name || 'Зона' } (копия)` : source.name });
+
+  // переход на сам экран-приёмник бессмыслен, на удалённый экран (буфер из другого проекта) — битый
+  if (copy.action?.type === 'navigate' &&
+    (copy.action.targetScreenId === targetScreenId || !findScreen(project, copy.action.targetScreenId))) {
+    copy.action = null;
+  }
+
+  update(draft => {
+    findScreen(draft, targetScreenId)?.hotspots.push(copy);
+  });
+
+  return copy.id;
+}
+
+/** Ctrl/⌘+C: запомнить зону (снимок, правки оригинала после копирования не попадут). */
+export function copyHotspot(screenId: string, hotspotId: string) {
+  const hotspot = findHotspot(useProjectStore.getState().project!, screenId, hotspotId);
+
+  if (hotspot) {
+    useUiStore.getState().setClipboard({ hotspot: structuredClone(hotspot), screenId });
+    useUiStore.getState().showStatus('Зона скопирована. Выберите экран и нажмите Ctrl/⌘+V', 'info');
+  }
+}
+
+/** Ctrl/⌘+V: вставить скопированную зону на экран и выделить её. @returns false, если буфер пуст */
+export function pasteHotspot(targetScreenId: string): boolean {
+  const ui = useUiStore.getState();
+
+  if (!ui.clipboard) {
+    return false;
+  }
+
+  const id = duplicateHotspot(ui.clipboard.hotspot, targetScreenId, ui.clipboard.screenId);
+
+  if (id) {
+    ui.select({ type: 'hotspot', screenId: targetScreenId, hotspotId: id });
+  }
+
+  return !!id;
+}
+
+/** Ctrl/⌘+D: копия зоны на том же экране. */
+export function duplicateHotspotInPlace(screenId: string, hotspotId: string) {
+  const hotspot = findHotspot(useProjectStore.getState().project!, screenId, hotspotId);
+  const id = hotspot && duplicateHotspot(hotspot, screenId, screenId);
+
+  if (id) {
+    useUiStore.getState().select({ type: 'hotspot', screenId, hotspotId: id });
+  }
+}
+
 export function removeHotspot(screenId: string, hotspotId: string) {
   update(project => {
     deleteHotspot(project, screenId, hotspotId);
@@ -305,6 +371,36 @@ export function addOnOpenCall(screenId: string): string {
   });
 
   return call.id;
+}
+
+/** Копия вызова при открытии сразу под оригиналом. @returns id копии */
+export function duplicateOnOpenCall(screenId: string, callId: string): string | null {
+  const source = getCall({ screenId, callId });
+
+  if (!source) {
+    return null;
+  }
+
+  const copy = cloneApiCall(source);
+
+  copy.name = `${ source.name || 'Вызов' } (копия)`;
+
+  update(project => {
+    const screen = findScreen(project, screenId);
+    const index = screen ? screen.onOpenCalls.findIndex(c => c.id === callId) : -1;
+
+    if (screen && index !== -1) {
+      screen.onOpenCalls.splice(index + 1, 0, copy);
+    }
+  });
+
+  return copy.id;
+}
+
+/** Заполнить вызов данными другого (метод, URL, сервис, JSON, описание, узел BPMN); id остаётся. */
+export function fillCallFrom(ref: CallRef, source: ApiCall) {
+  updateCall(ref, callData(source));
+  useUiStore.getState().showStatus(`Данные скопированы из «${ source.name || 'вызова' }». Ctrl/⌘+Z — отменить`, 'success');
 }
 
 export function removeOnOpenCall(screenId: string, callId: string) {
