@@ -105,6 +105,26 @@ export function moveScreen(id: string, position: { x: number; y: number }) {
   });
 }
 
+/** Сдвиг нескольких экранов — одним шагом отмены. */
+export function moveScreens(positions: { id: string; position: { x: number; y: number } }[]) {
+  const project = useProjectStore.getState().project!;
+  const changed = positions.filter(({ id, position }) => {
+    const screen = findScreen(project, id);
+
+    return screen && (screen.position.x !== position.x || screen.position.y !== position.y);
+  });
+
+  if (!changed.length) {
+    return;
+  }
+
+  update(draft => {
+    changed.forEach(({ id, position }) => {
+      findScreen(draft, id)!.position = { x: Math.round(position.x), y: Math.round(position.y) };
+    });
+  });
+}
+
 export type ScreenPatch = Partial<Pick<Screen, 'name' | 'code' | 'description' | 'displayWidth'>>;
 
 export function updateScreen(id: string, patch: ScreenPatch) {
