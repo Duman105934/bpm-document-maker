@@ -31,6 +31,17 @@
   pointer-events: none !important;
 }
 
+/*
+ * visibility наследуется, но потомок с visibility: visible всё равно виден.
+ * diagram-js так показывает контур выделенного и подсвеченного узла (.djs-outline):
+ * после «Выбрать на схеме» рамка узла оставалась поверх прототипа.
+ */
+.layer--hidden *,
+.layer--hidden *::before,
+.layer--hidden *::after {
+  visibility: hidden !important;
+}
+
 /* слой схемы */
 
 .bpmn-layer {
