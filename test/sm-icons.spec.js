@@ -13,7 +13,7 @@ describe('sm icons — цвет из файла (C1)', () => {
   it('цвет с кавычкой и < не создаёт лишних элементов', () => {
     const evil = 'red"/><image href="x" onerror="alert(1)"/><g x="';
 
-    [ getGlyphMarkup('cmd', evil), getLinkGlyphMarkup(evil), getScreenGlyphMarkup(evil) ].forEach(markup => {
+    [ getGlyphMarkup('mobile', evil), getLinkGlyphMarkup(evil), getScreenGlyphMarkup(evil) ].forEach(markup => {
       const root = parse(markup);
 
       expect(root.querySelector('parsererror')).toBeNull();

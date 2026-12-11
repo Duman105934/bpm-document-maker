@@ -37,7 +37,7 @@ export { LINK_BADGE_CLASS, LINK_BADGE_SIZE };
  * или Service Task. Цвета — стандартные (чёрно-белые) или заданные пользователем.
  *
  * Также дорисовывает значок ссылки на любых фигурах с sm:Links
- * и значок экрана прототипа на Cmd / Mobile с sm:screen.
+ * и значок экрана прототипа на Mobile с sm:screen.
  */
 export default class SmRenderer extends BaseRenderer {
 

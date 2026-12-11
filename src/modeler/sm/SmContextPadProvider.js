@@ -10,7 +10,7 @@ const SCREEN_ICON_URL = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent
 );
 
 /**
- * Context pad: «добавить следующим» Event / State / Cmd / Mobile
+ * Context pad: «добавить следующим» Event / State / Mobile
  * и «Перейти к экрану» для элементов с sm:screen.
  */
 export default class SmContextPadProvider {

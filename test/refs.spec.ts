@@ -135,7 +135,7 @@ describe('findProblems', () => {
     project.screens = [ screen('a', [ navigate('a1', 'b') ]), screen('b', [ gateway('b1', 'Cmd_1') ]) ];
     project.startScreenId = 'a';
 
-    expect(findProblems(project, graphOf([ { id: 'Cmd_1', kind: 'cmd', screenId: 'a' } ]))).toEqual([]);
+    expect(findProblems(project, graphOf([ { id: 'Cmd_1', kind: 'mobile', screenId: 'a' } ]))).toEqual([]);
   });
 
   it('reports broken and incomplete links', () => {
@@ -152,7 +152,7 @@ describe('findProblems', () => {
     project.startScreenId = null;
 
     const problems = findProblems(project, graphOf([
-      { id: 'Cmd_noScreen', kind: 'cmd' },
+      { id: 'Mob_noScreen', kind: 'mobile' },
       { id: 'Mob_lost', kind: 'mobile', screenId: 'scr_deleted' },
       { id: 'Api_1', kind: 'api' }
     ]));
@@ -166,8 +166,8 @@ describe('findProblems', () => {
       'error:node-screen:Mob_lost',
       'error:start',
       'warning:call-node:call_noNode',
-      'warning:cmd-screen:Cmd_noScreen',
-      'warning:hs-none:none'
+      'warning:hs-none:none',
+      'warning:mobile-screen:Mob_noScreen'
     ]);
 
     expect(problems.find(p => p.id === 'error:call-missing:call_open')!.target)

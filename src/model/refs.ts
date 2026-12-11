@@ -176,8 +176,8 @@ export function findProblems(project: Project, graph: ProblemGraph): Problem[] {
 
     if (node.screenId && !screenIds.has(node.screenId)) {
       add('error', `${ label }: экран прототипа ${ node.screenId } не найден`, target, `node-screen:${ node.id }`);
-    } else if (node.kind === 'cmd' && !node.screenId) {
-      add('warning', `${ label } (Cmd): не выбран экран прототипа`, target, `cmd-screen:${ node.id }`);
+    } else if (node.kind === 'mobile' && !node.screenId) {
+      add('warning', `${ label } (Mobile): не выбран экран прототипа`, target, `mobile-screen:${ node.id }`);
     }
   });
 

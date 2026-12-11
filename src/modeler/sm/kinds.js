@@ -62,20 +62,6 @@ export const KINDS = {
     ]
   },
 
-  cmd: {
-    kind: 'cmd',
-    type: 'bpmn:Task',
-    family: 'flow',
-    title: 'Cmd',
-    description: 'Команда мобильному приложению: выполнить действие и показать экран',
-    size: TASK_SIZE,
-    fields: [
-      { name: 'code', label: 'Код команды', hint: 'Например, SHOW_OTP_SCREEN' },
-      { name: 'screen', label: 'Экран прототипа', source: 'screens' }
-    ],
-    parameters: true
-  },
-
   api: {
     kind: 'api',
     type: 'bpmn:Task',
@@ -101,10 +87,10 @@ export const KINDS = {
     type: 'bpmn:Task',
     family: 'flow',
     title: 'Mobile',
-    description: 'Экран мобильного приложения',
+    description: 'Экран мобильного приложения: команда МП выполнить действие и показать экран',
     size: TASK_SIZE,
     fields: [
-      { name: 'code', label: 'Код экрана', hint: 'Например, OTP_INPUT. Ссылку на макет добавьте в «Ссылки»' },
+      { name: 'code', label: 'Код экрана / команды', hint: 'Например, SHOW_OTP_SCREEN. Ссылку на макет добавьте в «Ссылки»' },
       { name: 'screen', label: 'Экран прототипа', source: 'screens' }
     ],
     parameters: true
@@ -146,6 +132,14 @@ export const KINDS = {
 };
 
 export const KIND_LIST = Object.values(KINDS);
+
+/**
+ * Прежние виды, которые объединены с другими. Схемы со старым sm:kind открываются
+ * как текущий вид (cmd делал то же, что mobile: показывал экран МП).
+ */
+export const LEGACY_KINDS = {
+  cmd: 'mobile'
+};
 
 /** Подписи атрибутов для подсказки и экспорта (порядок = порядок показа). */
 export const FIELD_LABELS = {

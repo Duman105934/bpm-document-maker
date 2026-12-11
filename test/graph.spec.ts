@@ -20,14 +20,14 @@ describe('buildBpmnGraph', () => {
     const cmd = graph.nodes.get('Cmd_ShowOtp')!;
 
     expect(cmd.type).toBe('bpmn:Task');
-    expect(cmd.kind).toBe('cmd');
+    expect(cmd.kind).toBe('mobile');
     expect(cmd.name).toBe('Показать экран OTP');
     expect(cmd.bounds).toEqual(expect.objectContaining({ width: expect.any(Number), height: expect.any(Number) }));
 
     expect(graph.nodes.get('Gw_OtpValid')!.kind).toBeUndefined();
     expect(graph.nodes.get('Json_Req')!.kind).toBe('json');
     expect(graph.nodes.get('Db_Otp')!.type).toBe('bpmn:DataStoreReference');
-    expect(describeNode(cmd)).toBe('Показать экран OTP · Cmd');
+    expect(describeNode(cmd)).toBe('Показать экран OTP · Mobile');
     expect(describeNode(graph.nodes.get('Gw_OtpValid')!)).toBe('Код верный? · ExclusiveGateway');
   });
 
@@ -53,7 +53,7 @@ describe('buildBpmnGraph', () => {
     expect(api.dataOut.sort()).toEqual([ 'Db_Otp', 'Json_Resp' ]);
   });
 
-  it('reads sm:screen of Cmd and Mobile only', async () => {
+  it('reads sm:screen of Mobile only', async () => {
     const xml = EXAMPLE
       .replace('id="Cmd_ShowOtp"', 'id="Cmd_ShowOtp" sm:screen="scr_otp"')
       .replace('id="St_Paid"', 'id="St_Paid" sm:screen="scr_ignored"');

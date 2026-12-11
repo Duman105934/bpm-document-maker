@@ -13,7 +13,7 @@ import { setSingleExtension } from '../properties/extension-utils.js';
 import type { ApiNodeData } from '../model/callView';
 import type { ElementDoc } from './ElementInfo';
 import { buildBpmnGraph, emptyGraph, type BpmnGraph } from './graph';
-import { normalizeSmNamespace } from './smNamespace';
+import { normalizeSmKinds, normalizeSmNamespace } from './smNamespace';
 
 type Modeler = any;
 type Listener = () => void;
@@ -152,7 +152,7 @@ class BpmnBridge {
 
   /** Импортировать схему. Возвращает предупреждения импорта. */
   importXml(source: string): Promise<string[]> {
-    const xml = normalizeSmNamespace(source);
+    const xml = normalizeSmKinds(normalizeSmNamespace(source));
 
     if (!this.modeler) {
       this.pendingXml = xml;
