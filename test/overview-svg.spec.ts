@@ -18,7 +18,7 @@ function input(project: Project) {
   const graph = emptyGraph();
 
   graph.nodes.set('Cmd_1', {
-    id: 'Cmd_1', type: 'bpmn:Task', kind: 'cmd', name: 'Показать', screenId: 'b',
+    id: 'Cmd_1', type: 'bpmn:Task', kind: 'mobile', name: 'Показать', screenId: 'b',
     bounds: { x: 200, y: 70, width: 100, height: 80 },
     outgoing: [], incoming: [], dataIn: [], dataOut: [], children: [], boundary: []
   });
@@ -203,7 +203,7 @@ describe('buildOverviewSvg', () => {
     const doc = parse(buildOverviewSvg({
       ...data,
       nodeDocs: new Map([
-        [ 'Cmd_1', { title: 'Cmd', summary: 'Показывает экран <OTP>', documentation: 'Строка 1\nСтрока 2' } ],
+        [ 'Cmd_1', { title: 'Mobile', summary: 'Показывает экран <OTP>', documentation: 'Строка 1\nСтрока 2' } ],
         [ 'Plain', { title: 'Task', summary: '  ', documentation: '' } ]
       ])
     }));

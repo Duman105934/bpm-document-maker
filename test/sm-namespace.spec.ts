@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BpmnModdle } from 'bpmn-moddle';
 
 import smDescriptor from '../src/modeler/sm/moddle/sm.json';
-import { normalizeSmNamespace } from '../src/bpmn/smNamespace';
+import { normalizeSmKinds, normalizeSmNamespace } from '../src/bpmn/smNamespace';
 
 const xmlWith = (declaration: string) => `<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
@@ -44,5 +44,18 @@ describe('normalizeSmNamespace', () => {
     expect(warnings).toEqual([]);
     expect(task.get('sm:kind')).toBe('state');
     expect(task.get('sm:code')).toBe('WAIT');
+  });
+});
+
+describe('normalizeSmKinds', () => {
+
+  it('переводит прежний вид Cmd в Mobile, остальные виды не трогает', () => {
+    const xml = normalizeSmKinds(
+      '<bpmn:task id="A" sm:kind="cmd" /><bpmn:task id="B" sm:kind = \'cmd\' /><bpmn:task id="C" sm:kind="api" sm:code="cmd" />'
+    );
+
+    expect(xml).toBe(
+      '<bpmn:task id="A" sm:kind="mobile" /><bpmn:task id="B" sm:kind = \'mobile\' /><bpmn:task id="C" sm:kind="api" sm:code="cmd" />'
+    );
   });
 });

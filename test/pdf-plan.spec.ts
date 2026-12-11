@@ -87,7 +87,7 @@ describe('pdf/plan', () => {
   it('выноски узла: экран Cmd, исходящие развилки и JSON у своего объекта', async () => {
     const { graph, plan } = await setup();
     const doc: NodeDoc = {
-      kind: 'cmd', title: 'Cmd', name: 'Показать', summary: 'Команда', documentation: '',
+      kind: 'mobile', title: 'Mobile', name: 'Показать', summary: 'Команда', documentation: '',
       fields: [ { key: 'code', label: 'Код', value: 'SHOW' } ], parameters: [],
       json: [ { id: 'Json_Req', name: 'Запрос', direction: 'in', body: '{"a":1}', error: null } ],
       columns: [], links: [ { title: 'Wiki', href: 'https://example.com' } ],

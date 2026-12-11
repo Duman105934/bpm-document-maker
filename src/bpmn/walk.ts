@@ -3,7 +3,7 @@
  *
  * Позиция прохода — экран мобильного приложения или узел схемы. С экрана шаг ведёт
  * по его зонам и вызовам (на узел схемы или на другой экран), с узла — по sequenceFlow,
- * внутрь подпроцесса, по граничному событию; узел Cmd / Mobile сначала показывает свой экран,
+ * внутрь подпроцесса, по граничному событию; узел Mobile сначала показывает свой экран,
  * а узел, куда привела ветка с экраном (sm:screen на стрелке), — экран этой ветки.
  * Это чтение документации, а не исполнение BPMN: на любой развилке (и на параллельной тоже)
  * ветку выбирает пользователь, токен всегда один.
@@ -21,7 +21,7 @@ export interface WalkStep {
   pos: WalkPos;
   /** поток, по которому токен пришёл на узел; null — старт, прыжок, вызов, экран */
   flowId: string | null;
-  /** экран показан этим узлом (Cmd / Mobile) — с экрана можно продолжить по его потокам */
+  /** экран показан этим узлом (Mobile) — с экрана можно продолжить по его потокам */
   fromNode?: string;
   /** на узел пришли вызовом backend с экрана */
   call?: { screenId: string; callId: string; hotspotId?: string };
@@ -210,7 +210,7 @@ export function walkOptions(ctx: WalkContext, state: WalkState | null): WalkOpti
       return [];
     }
 
-    // свой экран узла (Cmd / Mobile), иначе — экран ветки, по которой пришли (альтернативный экран развилки)
+    // свой экран узла (Mobile), иначе — экран ветки, по которой пришли (альтернативный экран развилки)
     const screenId = node.screenId ?? (step.flowId ? graph.flows.get(step.flowId)?.screenId : undefined);
     const screen = screenId ? screens.find(s => s.id === screenId) : undefined;
     const previous = state.steps[state.steps.length - 2]?.pos;

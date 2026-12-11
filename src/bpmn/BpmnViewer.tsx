@@ -10,7 +10,7 @@ import ElementInfo, { type ElementDoc } from './ElementInfo';
 import { useProjectStore } from '../store/projectStore';
 import { useUiStore } from '../store/uiStore';
 
-/** В просмотре клик по фигуре Cmd / Mobile с sm:screen открывает экран в плеере. */
+/** В просмотре клик по фигуре Mobile с sm:screen открывает экран в плеере. */
 const smProject = {
   getScreens: () => (useProjectStore.getState().project?.screens ?? [])
     .map(screen => ({ id: screen.id, name: screen.name, code: screen.code })),
@@ -65,7 +65,7 @@ export default function BpmnViewer({ xml, visible }: { xml: string; visible: boo
       if (option) {
         void tokenWalk.step(option.key);
 
-        // шаг сам покажет описание узла; экран Cmd / Mobile не открывать
+        // шаг сам покажет описание узла; экран Mobile не открывать
         return false;
       }
     });

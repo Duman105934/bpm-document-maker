@@ -1,6 +1,6 @@
 import { getBusinessObject, is } from 'bpmn-js/lib/util/ModelUtil';
 
-import { KINDS, KIND_LIST } from './kinds.js';
+import { KINDS, KIND_LIST, LEGACY_KINDS } from './kinds.js';
 
 /**
  * Бизнес-объект, к которому относятся свойства элемента.
@@ -18,7 +18,8 @@ export function getKind(element) {
     return;
   }
 
-  const kind = bo.get('sm:kind');
+  const stored = bo.get('sm:kind');
+  const kind = LEGACY_KINDS[stored] || stored;
 
   return KINDS[kind] ? kind : undefined;
 }
@@ -67,7 +68,7 @@ export function getKindConfig(element) {
 
 /**
  * id экрана прототипа, к которому привязан элемент (sm:screen).
- * У видов, где есть поле экрана (Cmd, Mobile), и у стрелок (sequenceFlow):
+ * У видов, где есть поле экрана (Mobile), и у стрелок (sequenceFlow):
  * ветка развилки ведёт на альтернативный экран, например экран ошибки.
  *
  * @returns {string|undefined}

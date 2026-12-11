@@ -19,7 +19,7 @@ import SmPropertiesProviderModule from '../properties/index.js';
 import RuTranslateModule from '../i18n/ru.js';
 
 /**
- * Редактор BPMN с видами state machine (Event / State / Cmd / API / Mobile / JSON / DB).
+ * Редактор BPMN с видами state machine (Event / State / API / Mobile / JSON / DB).
  *
  * @param {{ container: HTMLElement, propertiesParent: HTMLElement, smProject?: object }} options
  *        smProject — связь с проектом: { getScreens, onOpenScreen, isViewMode } (сервис smProjectBridge)

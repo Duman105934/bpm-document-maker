@@ -16,6 +16,7 @@ describe('sm util', () => {
     expect(getKind(shape('bpmn:Task', { 'sm:kind': 'api' }))).toBe('api');
     expect(getKind(shape('bpmn:DataStoreReference', { 'sm:kind': 'db' }))).toBe('db');
     expect(getKind(shape('bpmn:Task', { 'sm:kind': 'unknown' }))).toBeUndefined();
+    expect(getKind(shape('bpmn:Task', { 'sm:kind': 'cmd' }))).toBe('mobile');
     expect(getKind(shape('bpmn:Task'))).toBeUndefined();
   });
 
@@ -23,7 +24,7 @@ describe('sm util', () => {
     const flow = getCompatibleKinds(shape('bpmn:Task')).map(k => k.kind);
     const data = getCompatibleKinds(shape('bpmn:DataObjectReference')).map(k => k.kind);
 
-    expect(flow).toEqual([ 'event', 'state', 'cmd', 'api', 'mobile' ]);
+    expect(flow).toEqual([ 'event', 'state', 'api', 'mobile' ]);
     expect(data).toEqual([ 'json', 'db' ]);
     expect(getCompatibleKinds(shape('bpmn:ExclusiveGateway'))).toEqual([]);
   });

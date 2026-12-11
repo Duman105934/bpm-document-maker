@@ -7,7 +7,6 @@
 
 const GLYPHS = {
   state: '<path d="M3.5 15 V1.5"/><path d="M3.5 2 H13 L10.5 5.25 L13 8.5 H3.5"/>',
-  cmd: '<rect x="1" y="2.5" width="14" height="11" rx="1.5"/><path d="M4 6 L6.5 8 L4 10 M8 10.5 H12"/>',
   api: '<path d="M1.5 5 H13 M10 2 L13 5 L10 8 M14.5 11 H3 M6 8 L3 11 L6 14"/>',
   mobile: '<rect x="3.5" y="0.75" width="9" height="14.5" rx="1.8"/><path d="M6.75 12.75 H9.25"/>',
   event: '<path d="M9.2 1.5 L4 9 L7.6 9 L6.6 14.5 L12 6.6 L8.6 6.6 Z"/>',

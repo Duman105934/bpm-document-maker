@@ -19,14 +19,14 @@ export interface BpmnGraphNode {
   id: string;
   /** BPMN-тип, например bpmn:Task */
   type: string;
-  /** вид sm (cmd, api, …), если задан */
+  /** вид sm (mobile, api, …), если задан */
   kind?: string;
   name: string;
   /** описание узла: краткое (sm:summary), иначе полное (documentation) */
   description?: string;
   /** sm:method у API */
   method?: string;
-  /** sm:screen у Cmd / Mobile */
+  /** sm:screen у Mobile */
   screenId?: string;
   /** null — у элемента нет фигуры на диаграмме */
   bounds: Bounds | null;
@@ -268,7 +268,7 @@ function isNodeType(element: Moddle): boolean {
     isType(element, 'bpmn:DataStoreReference');
 }
 
-/** Подпись узла для списков: «Название · Cmd». */
+/** Подпись узла для списков: «Название · Mobile». */
 export function describeNode(node: BpmnGraphNode): string {
   const kind = node.kind ? (KINDS as Record<string, { title: string }>)[node.kind]?.title : undefined;
 

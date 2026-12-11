@@ -47,7 +47,7 @@
         <bpmn:targetRef>Db_Otp</bpmn:targetRef>
       </bpmn:dataOutputAssociation>
     </bpmn:task>
-    <bpmn:task id="Cmd_ShowOtp" name="Показать экран OTP" sm:kind="cmd" sm:code="SHOW_OTP_SCREEN" sm:summary="Команда МП открыть экран ввода OTP">
+    <bpmn:task id="Cmd_ShowOtp" name="Показать экран OTP" sm:kind="mobile" sm:code="SHOW_OTP_SCREEN" sm:summary="Команда МП открыть экран ввода OTP">
       <bpmn:extensionElements>
         <sm:Parameters>
           <sm:Parameter name="otpId" direction="in" type="string" required="true" />
