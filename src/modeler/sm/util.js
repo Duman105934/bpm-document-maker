@@ -19,9 +19,9 @@ export function getKind(element) {
   }
 
   const stored = bo.get('sm:kind');
-  const kind = LEGACY_KINDS[stored] || stored;
+  const kind = Object.hasOwn(LEGACY_KINDS, stored) ? LEGACY_KINDS[stored] : stored;
 
-  return KINDS[kind] ? kind : undefined;
+  return Object.hasOwn(KINDS, kind) ? kind : undefined;
 }
 
 const FLOW_TYPES = [ 'bpmn:Task', 'bpmn:IntermediateCatchEvent', 'bpmn:IntermediateThrowEvent' ];

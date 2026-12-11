@@ -17,6 +17,7 @@ describe('sm util', () => {
     expect(getKind(shape('bpmn:DataStoreReference', { 'sm:kind': 'db' }))).toBe('db');
     expect(getKind(shape('bpmn:Task', { 'sm:kind': 'unknown' }))).toBeUndefined();
     expect(getKind(shape('bpmn:Task', { 'sm:kind': 'cmd' }))).toBe('mobile');
+    expect(getKind(shape('bpmn:Task', { 'sm:kind': 'constructor' }))).toBeUndefined();
     expect(getKind(shape('bpmn:Task'))).toBeUndefined();
   });
 

@@ -24,5 +24,5 @@ export function normalizeSmKinds(xml: string): string {
   const legacy = LEGACY_KINDS as Record<string, string>;
 
   return xml.replace(SM_KIND, (match, attr: string, quote: string, kind: string) =>
-    legacy[kind] ? `${ attr }${ quote }${ legacy[kind] }${ quote }` : match);
+    Object.hasOwn(legacy, kind) ? `${ attr }${ quote }${ legacy[kind] }${ quote }` : match);
 }

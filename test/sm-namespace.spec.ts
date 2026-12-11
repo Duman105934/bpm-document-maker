@@ -53,9 +53,11 @@ describe('normalizeSmKinds', () => {
     const xml = normalizeSmKinds(
       '<bpmn:task id="A" sm:kind="cmd" /><bpmn:task id="B" sm:kind = \'cmd\' /><bpmn:task id="C" sm:kind="api" sm:code="cmd" />'
     );
+    expect(normalizeSmKinds('<bpmn:task sm:kind="constructor" />')).toBe('<bpmn:task sm:kind="constructor" />');
 
     expect(xml).toBe(
       '<bpmn:task id="A" sm:kind="mobile" /><bpmn:task id="B" sm:kind = \'mobile\' /><bpmn:task id="C" sm:kind="api" sm:code="cmd" />'
     );
+    expect(normalizeSmKinds('<bpmn:task sm:kind="constructor" />')).toBe('<bpmn:task sm:kind="constructor" />');
   });
 });
